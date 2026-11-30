@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
-import { MessageCircle, Printer, X } from "lucide-react";
+import { Download, MessageCircle, Printer, X } from "lucide-react";
 import { useEmisor } from "@/shared/hooks/useEmisor";
 import { fechaCorta, miles, ubicacionEmisor } from "@/lib/ventas/comprobante";
 import { numeroALetras } from "@/lib/ventas/numero-letras";
@@ -78,6 +78,7 @@ export default function ReciboCobro({
   const items = useItemsDeVenta(!datos.concepto && datos.ventaNumero ? datos.ventaNumero : null);
   const refTicket = useRef<HTMLDivElement>(null);
   const [largoMm, setLargoMm] = useState<number>(150);
+  const [generando, setGenerando] = useState(false);
 
   // Medir el alto real del ticket así @page encaja sin cortes raros entre hojas.
   useEffect(() => {
@@ -91,6 +92,43 @@ export default function ReciboCobro({
     window.print();
   }
 
+  async function descargarPdf() {
+    setGenerando(true);
+    try {
+      const { generarReciboPdf } = await import("@/lib/cobranzas/recibo-pdf");
+      const bytes = await generarReciboPdf({
+        emisor: {
+          nombre: emisor?.razon_social ?? emisor?.nombre_fantasia ?? "Distribuidora JM",
+          ruc: emisor?.ruc,
+          ubicacion: ubicacionEmisor(emisor),
+          telefono: emisor?.telefono,
+        },
+        reciboNumero: datos.reciboNumero,
+        fecha: fechaCorta(datos.fecha),
+        cliente: datos.cliente,
+        clienteRuc: datos.clienteRuc,
+        monto: datos.monto,
+        montoLetras: numeroALetras(datos.monto),
+        concepto: conceptoTexto,
+        medioPago: medioLabel(datos.medioPago),
+        saldo: datos.saldo,
+        detalle: datos.detalle,
+        items: (items ?? []).map(lineaItem),
+      });
+      const blob = new Blob([bytes as BlobPart], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `recibo-${datos.reciboNumero.replace(/[^\w-]+/g, "_")}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } finally {
+      setGenerando(false);
+    }
+  }
+
   function abrirWhatsApp() {
     const tel = (datos.telefono ?? "").replace(/\D/g, "");
     const texto =
@@ -99,7 +137,7 @@ export default function ReciboCobro({
     window.open(`${base}?text=${encodeURIComponent(texto)}`, "_blank");
   }
 
-  const concepto = datos.concepto
+  const conceptoTexto = datos.concepto
     ? datos.concepto
     : datos.saldo == null
       ? `Pago de la venta a crédito N° ${datos.ventaNumero}`
@@ -121,6 +159,15 @@ export default function ReciboCobro({
           >
             <Printer className="h-4 w-4" />
             Imprimir recibo
+          </button>
+          <button
+            type="button"
+            onClick={descargarPdf}
+            disabled={generando}
+            className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+          >
+            <Download className="h-4 w-4" />
+            Descargar PDF
           </button>
           <button
             type="button"
@@ -187,7 +234,7 @@ export default function ReciboCobro({
             </div>
             <div>
               <p className="text-[8pt] font-bold uppercase">En concepto de</p>
-              <p className="leading-tight">{concepto}</p>
+              <p className="leading-tight">{conceptoTexto}</p>
               {datos.detalle && datos.detalle.length > 0 ? (
                 <ul className="mt-1 space-y-0.5 text-[9pt] leading-tight">
                   {datos.detalle.map((d, n) => (
