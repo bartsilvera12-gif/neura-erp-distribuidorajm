@@ -59,7 +59,20 @@ export function RegistrarPagoModal({
   // Forma de pago: transferencia (queda pendiente de aprobación) o efectivo
   // (se aplica al instante, sin banco ni comprobante). Arranca en transferencia
   // para no cambiarle el flujo de siempre a quien ya lo usa.
-  const [medio, setMedio] = useState<"transferencia" | "efectivo">("transferencia");
+  const [medio, setMedio] = useState<"transferencia" | "efectivo" | "cheque" | "mixto">("transferencia");
+  // Cheque
+  const [chBanco, setChBanco] = useState("");
+  const [chNumero, setChNumero] = useState("");
+  const [chFecha, setChFecha] = useState("");
+  // Mixto (efectivo + transferencia + cheque)
+  const [mxEfectivo, setMxEfectivo] = useState("");
+  const [mxTransf, setMxTransf] = useState("");
+  const [mxTransfBanco, setMxTransfBanco] = useState("");
+  const [mxTransfNum, setMxTransfNum] = useState("");
+  const [mxCheque, setMxCheque] = useState("");
+  const [mxChBanco, setMxChBanco] = useState("");
+  const [mxChNumero, setMxChNumero] = useState("");
+  const [mxChFecha, setMxChFecha] = useState("");
   const [fechaPago, setFechaPago] = useState("");
   const [bancoOrigen, setBancoOrigen] = useState("");
   const [titular, setTitular] = useState("");
@@ -105,6 +118,9 @@ export function RegistrarPagoModal({
     setBancoOrigen("");
     setTitular("");
     setNumeroOperacion("");
+    setChBanco(""); setChNumero(""); setChFecha("");
+    setMxEfectivo(""); setMxTransf(""); setMxTransfBanco(""); setMxTransfNum("");
+    setMxCheque(""); setMxChBanco(""); setMxChNumero(""); setMxChFecha("");
     setFile(null);
     setFileProblema(null);
     setErrorMsg(null);
@@ -131,8 +147,32 @@ export function RegistrarPagoModal({
       if (m > Number(r.fac.saldo)) return setErrorMsg(`El monto de ${r.fac.numero_factura} supera su saldo.`);
     }
 
-    // Efectivo: sin banco ni comprobante. Se aplica al instante y baja el saldo.
-    if (medio === "efectivo") {
+    // Efectivo / Cheque / Mixto: se aplican al instante y bajan el saldo.
+    if (medio === "efectivo" || medio === "cheque" || medio === "mixto") {
+      type Parte = { medio: string; monto: number; banco?: string; numero?: string; fecha_cobro?: string };
+      let partes: Parte[] = [];
+      if (medio === "cheque") {
+        if (!chBanco.trim()) return setErrorMsg("Indicá el banco del cheque.");
+        if (!chNumero.trim()) return setErrorMsg("Indicá el número del cheque.");
+        if (!chFecha) return setErrorMsg("Indicá la fecha del cheque.");
+        partes = [{ medio: "cheque", monto: total, banco: chBanco.trim(), numero: chNumero.trim(), fecha_cobro: chFecha }];
+      } else if (medio === "mixto") {
+        const ef = soloDigitos(mxEfectivo);
+        const tr = soloDigitos(mxTransf);
+        const ch = soloDigitos(mxCheque);
+        if (ef + tr + ch <= 0) return setErrorMsg("Cargá el importe de al menos una forma de pago.");
+        if (ef + tr + ch !== total) {
+          return setErrorMsg(`Lo repartido (${fmtGs(ef + tr + ch)}) no coincide con el total a cobrar (${fmtGs(total)}).`);
+        }
+        if (tr > 0 && !mxTransfBanco.trim()) return setErrorMsg("Indicá el banco de la transferencia.");
+        if (tr > 0 && !mxTransfNum.trim()) return setErrorMsg("Indicá el número de operación de la transferencia.");
+        if (ch > 0 && (!mxChBanco.trim() || !mxChNumero.trim() || !mxChFecha)) {
+          return setErrorMsg("Del cheque indicá banco, número y fecha.");
+        }
+        if (ef > 0) partes.push({ medio: "efectivo", monto: ef });
+        if (tr > 0) partes.push({ medio: "transferencia", monto: tr, banco: mxTransfBanco.trim(), numero: mxTransfNum.trim() });
+        if (ch > 0) partes.push({ medio: "cheque", monto: ch, banco: mxChBanco.trim(), numero: mxChNumero.trim(), fecha_cobro: mxChFecha });
+      }
       setGuardando(true);
       setErrorMsg(null);
       try {
@@ -140,7 +180,7 @@ export function RegistrarPagoModal({
         const r = await apiFetch("/api/cobranzas/efectivo", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fecha: fechaPago, items }),
+          body: JSON.stringify({ fecha: fechaPago, items, partes }),
         });
         const j = (await r.json().catch(() => ({}))) as { success?: boolean; error?: string };
         setGuardando(false);
@@ -151,7 +191,9 @@ export function RegistrarPagoModal({
         await Promise.resolve(onExito());
         setDoneEsAviso(false);
         setDoneMsg(
-          `${seleccionadas.length} ${seleccionadas.length === 1 ? "factura cobrada" : "facturas cobradas"} en efectivo. El saldo ya quedó actualizado.`
+          `${seleccionadas.length} ${seleccionadas.length === 1 ? "factura cobrada" : "facturas cobradas"} ${
+            medio === "efectivo" ? "en efectivo" : medio === "cheque" ? "con cheque" : "con pago mixto"
+          }. El saldo ya quedó actualizado.`
         );
       } catch (err) {
         setGuardando(false);
@@ -215,6 +257,10 @@ export function RegistrarPagoModal({
           {factura.cliente_label ? <>Cliente: <b>{factura.cliente_label}</b> · </> : null}
           {medio === "efectivo" ? (
             <>Cobro en efectivo. Se aplica <b>al instante</b> y baja el saldo.</>
+          ) : medio === "cheque" ? (
+            <>Cobro con cheque. Se aplica <b>al instante</b> y baja el saldo.</>
+          ) : medio === "mixto" ? (
+            <>Pago mixto (efectivo, transferencia y cheque). Se aplica <b>al instante</b> y baja el saldo.</>
           ) : (
             <>Cobro por transferencia. Queda <b>pendiente de aprobación</b> en Conciliación bancaria.</>
           )}
@@ -222,7 +268,7 @@ export function RegistrarPagoModal({
 
         {!doneMsg ? (
           <div className="mb-4 inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5" role="tablist" aria-label="Forma de pago">
-            {(["transferencia", "efectivo"] as const).map((m) => (
+            {(["transferencia", "efectivo", "cheque", "mixto"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
@@ -236,7 +282,7 @@ export function RegistrarPagoModal({
                   medio === m ? "bg-white text-[#3F8E91] shadow-sm" : "text-slate-500 hover:text-slate-700"
                 }`}
               >
-                {m === "transferencia" ? "Transferencia" : "Efectivo"}
+                {m === "transferencia" ? "Transferencia" : m === "efectivo" ? "Efectivo" : m === "cheque" ? "Cheque" : "Mixto"}
               </button>
             ))}
           </div>
@@ -341,7 +387,7 @@ export function RegistrarPagoModal({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className={labelClass} htmlFor="rp-fecha">
-                    {medio === "efectivo" ? "Fecha del cobro" : "Fecha de la transferencia"}
+                    {medio === "transferencia" ? "Fecha de la transferencia" : "Fecha del cobro"}
                   </label>
                   <input id="rp-fecha" type="date" value={fechaPago} onChange={(e) => setFechaPago(e.target.value)} className={inputClass} required />
                 </div>
@@ -382,6 +428,61 @@ export function RegistrarPagoModal({
                 ) : null}
               </div>
 
+              {medio === "cheque" ? (
+                <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-slate-50/50 p-3">
+                  <div>
+                    <label className={labelClass} htmlFor="rp-ch-banco">Banco del cheque</label>
+                    <input id="rp-ch-banco" type="text" value={chBanco} onChange={(e) => setChBanco(e.target.value.toUpperCase())} className={`${inputClass} uppercase`} placeholder="Ej. CONTINENTAL" />
+                  </div>
+                  <div>
+                    <label className={labelClass} htmlFor="rp-ch-num">N° de cheque</label>
+                    <input id="rp-ch-num" type="text" value={chNumero} onChange={(e) => setChNumero(e.target.value)} className={inputClass} placeholder="N° de cheque" />
+                  </div>
+                  <div className="col-span-2">
+                    <label className={labelClass} htmlFor="rp-ch-fecha">Fecha del cheque</label>
+                    <input id="rp-ch-fecha" type="date" value={chFecha} onChange={(e) => setChFecha(e.target.value)} className={inputClass} />
+                  </div>
+                </div>
+              ) : null}
+
+              {medio === "mixto" ? (
+                <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/50 p-3">
+                  {(() => {
+                    const rep = soloDigitos(mxEfectivo) + soloDigitos(mxTransf) + soloDigitos(mxCheque);
+                    return (
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        Repartí el cobro — repartido {fmtGs(rep)} de {fmtGs(total)}
+                      </p>
+                    );
+                  })()}
+                  <div>
+                    <label className={labelClass} htmlFor="rp-mx-ef">Efectivo (Gs.)</label>
+                    <input id="rp-mx-ef" inputMode="numeric" value={mxEfectivo} onChange={(e) => setMxEfectivo(e.target.value)} className={inputClass} placeholder="0" />
+                  </div>
+                  <div className="space-y-2">
+                    <label className={labelClass} htmlFor="rp-mx-tr">Transferencia (Gs.)</label>
+                    <input id="rp-mx-tr" inputMode="numeric" value={mxTransf} onChange={(e) => setMxTransf(e.target.value)} className={inputClass} placeholder="0" />
+                    {soloDigitos(mxTransf) > 0 ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        <input type="text" value={mxTransfBanco} onChange={(e) => setMxTransfBanco(e.target.value.toUpperCase())} className={`${inputClass} uppercase`} placeholder="Banco de origen" />
+                        <input type="text" value={mxTransfNum} onChange={(e) => setMxTransfNum(e.target.value)} className={inputClass} placeholder="N° de operación" />
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="space-y-2">
+                    <label className={labelClass} htmlFor="rp-mx-ch">Cheque (Gs.)</label>
+                    <input id="rp-mx-ch" inputMode="numeric" value={mxCheque} onChange={(e) => setMxCheque(e.target.value)} className={inputClass} placeholder="0" />
+                    {soloDigitos(mxCheque) > 0 ? (
+                      <div className="grid grid-cols-3 gap-2">
+                        <input type="text" value={mxChBanco} onChange={(e) => setMxChBanco(e.target.value.toUpperCase())} className={`${inputClass} uppercase`} placeholder="Banco del cheque" />
+                        <input type="text" value={mxChNumero} onChange={(e) => setMxChNumero(e.target.value)} className={inputClass} placeholder="N° de cheque" />
+                        <input type="date" value={mxChFecha} onChange={(e) => setMxChFecha(e.target.value)} className={inputClass} />
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+
               {medio === "transferencia" ? (
                 <div>
                   <label className={labelClass} htmlFor="rp-file">Comprobante <span className="text-slate-400">(obligatorio — JPG, PNG, WebP o PDF)</span></label>
@@ -413,7 +514,7 @@ export function RegistrarPagoModal({
 
               <div className="flex gap-3 pt-1">
                 <button type="submit" disabled={guardando || cargando} className="rounded-lg bg-[#3F8E91] px-4 py-2 text-sm font-medium text-white hover:bg-[#357a7d] disabled:opacity-50">
-                  {guardando ? (medio === "efectivo" ? "Registrando…" : "Enviando…") : medio === "efectivo" ? "Registrar cobro" : "Enviar a aprobación"}
+                  {guardando ? (medio !== "transferencia" ? "Registrando…" : "Enviando…") : medio !== "transferencia" ? "Registrar cobro" : "Enviar a aprobación"}
                 </button>
                 <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-4 py-2 text-sm hover:bg-slate-50">
                   Cancelar

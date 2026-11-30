@@ -34,11 +34,38 @@ function pool() {
   return p;
 }
 
+/** Una parte del cobro: un medio con su monto y los datos propios del medio. */
+export interface ParteCobro {
+  medio: "efectivo" | "transferencia" | "cheque";
+  monto: number;
+  banco?: string | null;
+  numero?: string | null; // N° de cheque o de operación
+  fecha_emision?: string | null;
+  fecha_cobro?: string | null;
+}
+
 export interface RegistrarEfectivoMultipleInput {
   fecha: string;
   referencia?: string | null;
   created_by: string | null;
   items: { factura_id: string; monto: number }[];
+  /** Si no viene, todo el cobro es efectivo. Si viene (cheque / mixto), su suma debe igualar la de los items. */
+  partes?: ParteCobro[];
+}
+
+function referenciaDeParte(p: ParteCobro, base: string | null): string | null {
+  const t: string[] = [];
+  if (base) t.push(base);
+  if (p.medio === "cheque") {
+    if (p.banco) t.push(`Banco: ${p.banco}`);
+    if (p.numero) t.push(`Cheque N° ${p.numero}`);
+    if (p.fecha_emision) t.push(`Emitido ${p.fecha_emision}`);
+    if (p.fecha_cobro) t.push(`A cobrar ${p.fecha_cobro}`);
+  } else if (p.medio === "transferencia") {
+    if (p.banco) t.push(`Banco: ${p.banco}`);
+    if (p.numero) t.push(`Operación N° ${p.numero}`);
+  }
+  return t.length > 0 ? t.join(" · ") : null;
 }
 
 export interface CobroEfectivoRow {
@@ -69,6 +96,24 @@ export async function registrarEfectivoMultiple(
   // La contabilidad es opcional: solo asentamos si hay cuenta de Caja cargada.
   const config = await getConfigContable(schema, empresaId);
   const contabiliza = !!config?.cuenta_caja_id;
+
+  const totalItems = items.reduce((s, it) => s + Number(it.monto), 0);
+  const partes: ParteCobro[] =
+    d.partes && d.partes.length > 0
+      ? d.partes.filter((p) => Number(p.monto) > 0)
+      : [{ medio: "efectivo", monto: totalItems }];
+  const totalPartes = partes.reduce((s, p) => s + Number(p.monto), 0);
+  if (partes.length === 0 || Math.abs(totalPartes - totalItems) > 0.5) {
+    throw new CobroEfectivoError(
+      `Lo repartido por forma de pago (${Math.round(totalPartes)}) no coincide con el total a cobrar (${Math.round(totalItems)}).`
+    );
+  }
+  for (const p of partes) {
+    if (p.medio === "cheque" && !p.numero?.trim()) throw new CobroEfectivoError("Cheque: falta el número.");
+    if (p.medio === "cheque" && !p.banco?.trim()) throw new CobroEfectivoError("Cheque: falta el banco.");
+    if (p.medio === "cheque" && !p.fecha_cobro) throw new CobroEfectivoError("Cheque: falta la fecha.");
+  }
+  const restantes = partes.map((parte) => ({ parte, resto: Number(parte.monto) }));
 
   const client = await pool().connect();
   try {
@@ -103,14 +148,19 @@ export async function registrarEfectivoMultiple(
       // Anticipo si la factura todavía no tiene asiento de venta (mismo criterio que la aprobación de transferencias).
       const esAnticipo = f.estado_contable !== "contabilizado";
 
-      // 1) Nace el pago (baja saldo).
-      const { rows: pr } = await client.query<{ id: string }>(
-        `INSERT INTO ${tP} (empresa_id, factura_id, cliente_id, monto, fecha_pago, metodo_pago, referencia, es_anticipo)
-         VALUES ($1::uuid,$2::uuid,$3::uuid,$4::numeric,$5::date,'efectivo',$6,$7::boolean)
-         RETURNING id`,
-        [empresaId, it.factura_id, f.cliente_id, monto, fecha, referencia, esAnticipo]
-      );
-      const pagoId = pr[0].id;
+      // Reparte el monto de esta factura entre las partes (en orden, sin duplicar):
+      // cada parte se va consumiendo de factura en factura.
+      const slices: { parte: ParteCobro; monto: number }[] = [];
+      let faltaFactura = monto;
+      for (const pr of restantes) {
+        if (faltaFactura <= 0.0001) break;
+        if (pr.resto <= 0.0001) continue;
+        const x = Math.min(pr.resto, faltaFactura);
+        slices.push({ parte: pr.parte, monto: x });
+        pr.resto -= x;
+        faltaFactura -= x;
+      }
+      if (slices.length === 0) throw new CobroEfectivoError("El reparto por forma de pago no alcanza para las facturas.");
 
       const nuevoSaldo = Math.max(0, saldo - monto);
       /** CHECK en BD solo admite Pagado | Pendiente | Vencido | Anulado — nunca "Parcial". */
@@ -120,63 +170,78 @@ export async function registrarEfectivoMultiple(
         [it.factura_id, empresaId, nuevoSaldo, nuevoEstado]
       );
 
-      // 2) Asiento Debe Caja / Haber Clientes (o Anticipos), solo si hay contabilidad configurada.
-      let contabilizado = false;
-      if (contabiliza) {
-        const ctaHaber = esAnticipo ? config!.cuenta_anticipos_clientes_id : config!.cuenta_clientes_id;
-        if (!ctaHaber) {
-          throw new CobroEfectivoError(
-            esAnticipo
-              ? "Configurá la cuenta de Anticipos de Clientes en Configuración Contable."
-              : "Configurá la cuenta general de Clientes (CxC) en Configuración Contable."
-          );
-        }
-        const lineas: AsientoLineaInput[] = [
-          {
-            cuenta_contable_id: config!.cuenta_caja_id!,
-            descripcion: "Cobro en efectivo",
-            debe: monto,
-            haber: 0,
-            documento_tipo: "cobro",
-            documento_id: pagoId,
-          },
-          {
-            cuenta_contable_id: ctaHaber,
-            descripcion: esAnticipo ? "Anticipos de clientes" : "Clientes / CxC",
-            debe: 0,
-            haber: monto,
-            documento_tipo: "cobro",
-            documento_id: pagoId,
-          },
-        ];
-        const asiento = await generarAsientoEnTx(client, schema, empresaId, {
-          origen_tipo: "cobro_cliente",
-          origen_id: pagoId,
-          evento_origen: "cobro_efectivo",
-          fecha_contable: fecha,
-          glosa: `Cobro efectivo ${f.numero_factura}`,
-          moneda: f.moneda === "USD" ? "USD" : "PYG",
-          tipo_cambio: 1,
-          lineas,
-          createdBy: d.created_by,
-        });
-        await client.query(
-          `UPDATE ${tP} SET estado_contable='contabilizado', asiento_contable_id=$3::uuid WHERE id=$1::uuid AND empresa_id=$2::uuid`,
-          [pagoId, empresaId, asiento.id]
+      for (const sl of slices) {
+        // 1) Nace el pago de esta parte (el saldo ya se bajó arriba, una sola vez por factura).
+        const { rows: pr } = await client.query<{ id: string }>(
+          `INSERT INTO ${tP} (empresa_id, factura_id, cliente_id, monto, fecha_pago, metodo_pago, referencia, es_anticipo)
+           VALUES ($1::uuid,$2::uuid,$3::uuid,$4::numeric,$5::date,$6,$7,$8::boolean)
+           RETURNING id`,
+          [empresaId, it.factura_id, f.cliente_id, sl.monto, fecha, sl.parte.medio, referenciaDeParte(sl.parte, referencia), esAnticipo]
         );
-        contabilizado = true;
-      }
+        const pagoId = pr[0].id;
 
-      out.push({
-        pago_id: pagoId,
-        factura_id: it.factura_id,
-        cliente_id: f.cliente_id,
-        numero_factura: f.numero_factura,
-        monto,
-        nuevo_saldo: nuevoSaldo,
-        nuevo_estado: nuevoEstado,
-        contabilizado,
-      });
+        // 2) Asiento Debe Caja (o Banco si es transferencia) / Haber Clientes (o Anticipos), solo si hay contabilidad.
+        let contabilizado = false;
+        if (contabiliza) {
+          const ctaHaber = esAnticipo ? config!.cuenta_anticipos_clientes_id : config!.cuenta_clientes_id;
+          if (!ctaHaber) {
+            throw new CobroEfectivoError(
+              esAnticipo
+                ? "Configurá la cuenta de Anticipos de Clientes en Configuración Contable."
+                : "Configurá la cuenta general de Clientes (CxC) en Configuración Contable."
+            );
+          }
+          // Cheque: queda en caja (valores a depositar) hasta que se deposite.
+          const ctaDebe = sl.parte.medio === "transferencia" ? config!.cuenta_banco_id : config!.cuenta_caja_id;
+          if (!ctaDebe) throw new CobroEfectivoError("Configurá la cuenta de Banco en Configuración Contable.");
+          const etiqueta = sl.parte.medio === "efectivo" ? "efectivo" : sl.parte.medio;
+          const lineas: AsientoLineaInput[] = [
+            {
+              cuenta_contable_id: ctaDebe,
+              descripcion: `Cobro en ${etiqueta}`,
+              debe: sl.monto,
+              haber: 0,
+              documento_tipo: "cobro",
+              documento_id: pagoId,
+            },
+            {
+              cuenta_contable_id: ctaHaber,
+              descripcion: esAnticipo ? "Anticipos de clientes" : "Clientes / CxC",
+              debe: 0,
+              haber: sl.monto,
+              documento_tipo: "cobro",
+              documento_id: pagoId,
+            },
+          ];
+          const asiento = await generarAsientoEnTx(client, schema, empresaId, {
+            origen_tipo: "cobro_cliente",
+            origen_id: pagoId,
+            evento_origen: "cobro_efectivo",
+            fecha_contable: fecha,
+            glosa: `Cobro ${etiqueta} ${f.numero_factura}`,
+            moneda: f.moneda === "USD" ? "USD" : "PYG",
+            tipo_cambio: 1,
+            lineas,
+            createdBy: d.created_by,
+          });
+          await client.query(
+            `UPDATE ${tP} SET estado_contable='contabilizado', asiento_contable_id=$3::uuid WHERE id=$1::uuid AND empresa_id=$2::uuid`,
+            [pagoId, empresaId, asiento.id]
+          );
+          contabilizado = true;
+        }
+
+        out.push({
+          pago_id: pagoId,
+          factura_id: it.factura_id,
+          cliente_id: f.cliente_id,
+          numero_factura: f.numero_factura,
+          monto: sl.monto,
+          nuevo_saldo: nuevoSaldo,
+          nuevo_estado: nuevoEstado,
+          contabilizado,
+        });
+      }
     }
     await client.query("COMMIT");
     return out;

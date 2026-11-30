@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { requireCobranzasApiAccess } from "@/lib/contabilidad/contabilidad-auth";
-import { registrarEfectivoMultiple, CobroEfectivoError } from "@/lib/cobranzas/cobro-efectivo-pg";
+import { registrarEfectivoMultiple, CobroEfectivoError, type ParteCobro } from "@/lib/cobranzas/cobro-efectivo-pg";
 import { ContabilidadError } from "@/lib/contabilidad/asientos-pg";
 
 export const runtime = "nodejs";
@@ -44,11 +44,28 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(errorResponse("Seleccioná al menos una factura con monto."), { status: 400 });
     }
 
+    const fechaOk = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(s(v)) ? s(v) : null);
+    const partes: ParteCobro[] = (Array.isArray(body.partes) ? body.partes : [])
+      .map((r) => {
+        const o = (r ?? {}) as Record<string, unknown>;
+        const medio = s(o.medio).toLowerCase();
+        return {
+          medio: (["efectivo", "transferencia", "cheque"].includes(medio) ? medio : "") as ParteCobro["medio"],
+          monto: Number(o.monto) || 0,
+          banco: s(o.banco) || null,
+          numero: s(o.numero) || null,
+          fecha_emision: fechaOk(o.fecha_emision),
+          fecha_cobro: fechaOk(o.fecha_cobro),
+        };
+      })
+      .filter((p) => p.medio && p.monto > 0);
+
     const cobros = await registrarEfectivoMultiple(schema, auth.empresaId, {
       fecha: s(body.fecha) || new Date().toISOString().slice(0, 10),
       referencia: s(body.referencia) || null,
       created_by: auth.usuarioCatalogId ?? null,
       items,
+      partes,
     });
 
     return NextResponse.json(successResponse({ cobros }));
