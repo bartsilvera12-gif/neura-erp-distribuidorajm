@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api/fetch-with-supabase-session";
 import { FechaSelect } from "@/components/ui/FechaSelect";
@@ -250,24 +250,12 @@ function TicketTransferencias({
   total: number;
   onVolver: () => void;
 }) {
-  const ref = useRef<HTMLElement>(null);
-  const [largoMm, setLargoMm] = useState(200);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const medir = () => setLargoMm(Math.ceil(el.offsetHeight / 3.7795) + 4);
-    medir();
-    const ro = new ResizeObserver(medir);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [filas.length]);
-
   return (
     <div className="flex flex-col items-center gap-4 py-4 print:gap-0 print:py-0">
-      <style>{`@media print { @page { size: 80mm ${largoMm}mm; margin: 0; } }`}</style>
+      {/* Páginas de largo fijo (80 x 200 mm): los reportes largos se parten solos en varias hojas. */}
+      <style>{`@media print { @page { size: 80mm 200mm; margin: 0; } .ticket-transferencias { overflow: visible !important; height: auto !important; } .ticket-transferencias li, .ticket-transferencias .no-cortar { break-inside: avoid; page-break-inside: avoid; } }`}</style>
       <article
-        ref={ref}
-        className="ticket-termico factura-imprimible bg-white font-mono text-black shadow-sm ring-1 ring-slate-200 print:shadow-none print:ring-0"
+        className="ticket-termico ticket-transferencias factura-imprimible bg-white font-mono text-black shadow-sm ring-1 ring-slate-200 print:shadow-none print:ring-0"
         style={{ width: "80mm", fontSize: "11.5px", lineHeight: 1.35 }}
       >
         <div style={{ padding: "1.5mm 3mm 3mm" }}>
@@ -295,7 +283,7 @@ function TicketTransferencias({
           </ul>
 
           <div className="my-1 border-t border-black" />
-          <div className="flex justify-between gap-2 font-bold">
+          <div className="no-cortar flex justify-between gap-2 font-bold">
             <span>TOTAL ({filas.length})</span>
             <span className="tabular-nums">Gs. {fmt(total)}</span>
           </div>
