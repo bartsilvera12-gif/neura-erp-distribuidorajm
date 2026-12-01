@@ -61,9 +61,11 @@ export async function ventasEnAlcance(
 export function condicionAlcance(schema: string, iEmpresa: number, iUsuario: number, iPuntos: number): string {
   // Solo cuenta la numeración fiscal real de la factura (001-002, 001-003…):
   // ni el reparto ni el usuario habilitan cobrar la factura de otro camión.
+  // Los parámetros tienen que aparecer en el SQL: si el usuario ($n) se pasa
+  // pero no se usa, Postgres no puede deducir su tipo y la consulta falla
+  // (la pantalla móvil quedaba en Gs. 0).
   void iEmpresa;
-  void iUsuario;
-  return ` AND EXISTS (SELECT 1 FROM ${quoteSchemaTable(schema, "facturas")} f
+  return ` AND $${iUsuario}::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM ${quoteSchemaTable(schema, "facturas")} f
                   WHERE f.id = v.factura_id AND f.empresa_id = v.empresa_id
                     AND f.punto_expedicion = ANY($${iPuntos}::text[]))`;
 }
