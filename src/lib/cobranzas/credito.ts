@@ -3,6 +3,9 @@ import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session"
 export interface VentaCobranza {
   id: string;
   numero_control: string;
+  numero_factura?: string | null;
+  /** Punto de expedición real de la factura (ej. "002"); null si no tiene. */
+  punto_expedicion?: string | null;
   fecha: string;
   vencimiento: string;
   total: number;

@@ -93,10 +93,14 @@ export async function GET(request: NextRequest) {
       cliente: string;
       telefono: string | null;
       dias: number;
+      numero_factura: string | null;
+      punto_expedicion: string | null;
     }>(
       pool,
       `SELECT v.id,
               v.numero_control,
+              fx.numero_factura,
+              NULLIF(btrim(fx.punto_expedicion), '') AS punto_expedicion,
               (v.fecha AT TIME ZONE $${soloPropias ? 3 : 2})::date::text AS fecha,
               ((v.fecha AT TIME ZONE $${soloPropias ? 3 : 2})::date
                  + COALESCE(v.plazo_dias, 0))::text AS vencimiento,
@@ -111,6 +115,7 @@ export async function GET(request: NextRequest) {
                     + COALESCE(v.plazo_dias, 0)))::int AS dias
          FROM ${quoteSchemaTable(schema, "ventas")} v
          LEFT JOIN ${quoteSchemaTable(schema, "clientes")} c ON c.id = v.cliente_id
+         LEFT JOIN ${quoteSchemaTable(schema, "facturas")} fx ON fx.id = v.factura_id AND fx.empresa_id = v.empresa_id
         WHERE v.empresa_id = $1::uuid
           AND v.tipo_venta = 'CREDITO'
           AND COALESCE(v.estado, '') <> 'anulada'
@@ -122,6 +127,8 @@ export async function GET(request: NextRequest) {
     type VentaCobranza = {
       id: string;
       numero_control: string;
+      numero_factura: string | null;
+      punto_expedicion: string | null;
       fecha: string;
       vencimiento: string;
       total: number;
@@ -164,6 +171,8 @@ export async function GET(request: NextRequest) {
       g.ventas.push({
         id: r.id,
         numero_control: r.numero_control,
+        numero_factura: r.numero_factura,
+        punto_expedicion: r.punto_expedicion ? r.punto_expedicion.padStart(3, "0") : null,
         fecha: r.fecha,
         vencimiento: r.vencimiento,
         total,

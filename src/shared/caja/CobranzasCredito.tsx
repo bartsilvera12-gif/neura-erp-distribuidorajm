@@ -18,6 +18,18 @@ function gs(v: number): string {
   return `Gs. ${Math.round(v).toLocaleString("es-PY")}`;
 }
 
+/** Bocas (puntos de expedición) de la distribuidora. */
+const BOCAS: Record<string, string> = {
+  "001": "Administración",
+  "002": "Carlos Portillo",
+  "003": "William Gamarra",
+  "004": "Salón",
+};
+
+function etiquetaBoca(p: string): string {
+  return `001-${p} – ${BOCAS[p] ?? `Punto ${p}`}`;
+}
+
 function hoyEnAsuncion(): string {
   return new Intl.DateTimeFormat("es-PY", {
     timeZone: "America/Asuncion",
@@ -183,7 +195,50 @@ export default function CobranzasCredito() {
   const [soloVencido, setSoloVencido] = useState(false);
   const [query, setQuery] = useState("");
 
-  const clientes = useMemo(() => cobranza?.clientes ?? [], [cobranza?.clientes]);
+  const [boca, setBoca] = useState<string>("todas");
+  const [nroFactura, setNroFactura] = useState("");
+
+  const clientesTodos = useMemo(() => cobranza?.clientes ?? [], [cobranza?.clientes]);
+
+  /** Bocas (puntos de expedición) que aparecen en las deudas, más las 4 conocidas. */
+  const opcionesBoca = useMemo(() => {
+    const set = new Set<string>(Object.keys(BOCAS));
+    let sinPunto = false;
+    for (const c of clientesTodos)
+      for (const v of c.ventas) {
+        if (v.punto_expedicion) set.add(v.punto_expedicion);
+        else sinPunto = true;
+      }
+    const out = [...set].sort().map((p) => ({ value: p, label: etiquetaBoca(p) }));
+    if (sinPunto) out.push({ value: "sin", label: "Sin punto de expedición" });
+    return out;
+  }, [clientesTodos]);
+
+  /**
+   * Filtra por boca y por número de factura mirando CADA venta (no al cliente),
+   * y recalcula saldo y vencido del cliente con lo que queda: las deudas de
+   * distintas bocas no se mezclan.
+   */
+  const clientes = useMemo(() => {
+    const nf = nroFactura.trim().toLowerCase();
+    if (boca === "todas" && nf === "") return clientesTodos;
+    const out: ClienteCobranzaCredito[] = [];
+    for (const c of clientesTodos) {
+      const ventas = c.ventas.filter((v) => {
+        if (boca === "sin" ? !!v.punto_expedicion : boca !== "todas" && v.punto_expedicion !== boca) return false;
+        if (nf !== "" && !(v.numero_factura ?? "").toLowerCase().includes(nf)) return false;
+        return true;
+      });
+      if (ventas.length === 0) continue;
+      out.push({
+        ...c,
+        ventas,
+        saldo: ventas.reduce((s, v) => s + v.saldo, 0),
+        vencido: ventas.reduce((s, v) => s + (v.dias_vencida > 0 ? v.saldo : 0), 0),
+      });
+    }
+    return out;
+  }, [clientesTodos, boca, nroFactura]);
 
   /** Cada cliente con su tramo ya resuelto: se usa para contar y para filtrar. */
   const conTramo = useMemo(
@@ -225,8 +280,17 @@ export default function CobranzasCredito() {
     { key: "por_vencer", label: "Por vencer", count: contadoPorTramo.por_vencer },
   ];
 
-  const resumen = cobranza?.resumen ?? { total: 0, vencido: 0, clientes: 0, ventas: 0 };
-  const hayFiltro = tramoFiltro !== "todos" || soloVencido || query.trim() !== "";
+  const resumen = useMemo(
+    () => ({
+      total: clientes.reduce((s, c) => s + c.saldo, 0),
+      vencido: clientes.reduce((s, c) => s + c.vencido, 0),
+      clientes: clientes.length,
+      ventas: clientes.reduce((s, c) => s + c.ventas.length, 0),
+    }),
+    [clientes]
+  );
+  const hayFiltro =
+    tramoFiltro !== "todos" || soloVencido || query.trim() !== "" || boca !== "todas" || nroFactura.trim() !== "";
 
   return (
     // El shell mobile no pone margen lateral: lo pone cada pantalla. Sin esto
@@ -303,6 +367,27 @@ export default function CobranzasCredito() {
             </button>
           ))}
         </div>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <select
+            value={boca}
+            onChange={(e) => setBoca(e.target.value)}
+            aria-label="Filtrar por boca"
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-[#4FAEB2] focus:outline-none"
+          >
+            <option value="todas">Todas las bocas</option>
+            {opcionesBoca.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          <input
+            value={nroFactura}
+            onChange={(e) => setNroFactura(e.target.value)}
+            placeholder="Número de factura…"
+            aria-label="Filtrar por número de factura"
+            className="w-44 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/20"
+          />
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
@@ -312,6 +397,7 @@ export default function CobranzasCredito() {
             aria-label="Buscar en cobranzas"
             className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-700 shadow-sm focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/20"
           />
+        </div>
         </div>
       </div>
 
@@ -328,12 +414,12 @@ export default function CobranzasCredito() {
         <div className="rounded-2xl border border-dashed border-slate-200 p-10 text-center">
           <HandCoins className="mx-auto h-8 w-8 text-slate-300" />
           <p className="mt-2 text-sm text-slate-500">
-            {clientes.length === 0
+            {clientesTodos.length === 0
               ? "No hay nada pendiente de cobro."
               : "No hay clientes con deuda para este filtro."}
           </p>
           <p className="mt-1 text-xs text-slate-400">
-            {clientes.length === 0
+            {clientesTodos.length === 0
               ? "Acá aparecen las ventas a crédito hasta que se cobran del todo."
               : "Probá con otro tramo o limpiá la búsqueda."}
           </p>
@@ -483,7 +569,10 @@ function TarjetaCliente({
                 />
               ) : null}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-slate-800">{v.numero_control}</p>
+                <p className="truncate text-sm font-medium text-slate-800">
+                  {v.numero_control}
+                  {v.numero_factura ? ` · ${v.numero_factura}` : ""}
+                </p>
                 <p
                   className={`text-[11px] ${est.vencida ? "font-semibold text-rose-600" : "text-slate-500"}`}
                 >
