@@ -436,8 +436,15 @@ export async function GET(request: NextRequest) {
       // El sencillo (cambio del cajero) está en el cajón aunque no entró por
       // una venta: suma al esperado.
       const sencillo = num(c.sencillo);
-      const esperadoEfectivo =
+      const esperadoVivo =
         apertura + sencillo + sumar(ingresos, true) - sumar(salidas, true) + sumar(ajustes, true);
+      // Una caja ya cerrada muestra el esperado que se guardó al cerrar: el
+      // sencillo cargado al contar se guarda en la caja y, recalculando, se
+      // sumaría de nuevo al esperado (diferencia que no cuadra con lo firmado).
+      const esperadoEfectivo =
+        c.estado === "cerrada" && c.monto_esperado_efectivo !== null
+          ? num(c.monto_esperado_efectivo)
+          : esperadoVivo;
 
       // Desglose de lo COBRADO POR VENTAS, por medio. Los ingresos cargados a
       // mano (la plata que trae un repartidor, por ejemplo) van aparte, en
