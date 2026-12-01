@@ -29,6 +29,10 @@ export interface CuentaPagarRow {
   plazo_dias: number | null;
   cuotas: number;
   total: string | number;
+  /** Pagado hasta ahora con recibos a proveedor. */
+  pagado: string | number;
+  /** total - pagado: lo que todavía se debe. */
+  saldo: string | number;
   monto_cuota: string | number;
   vencida: boolean;
   dias_para_vencer: number | null;
@@ -45,7 +49,7 @@ export interface CuentasPagarFilters {
   desde?: string | null;
   hasta?: string | null;
   proveedor_id?: string | null;
-  /** 'vencidas' | 'por_vencer' | null */
+  /** 'vencidas' | 'por_vencer' | 'pagadas' | null (por defecto no muestra las ya canceladas) */
   estado?: string | null;
 }
 
@@ -63,6 +67,8 @@ export async function listCuentasPorPagar(
   const schema = assertAllowedChatDataSchema(schemaRaw);
   const tC = quoteSchemaTable(schema, "compras");
   const tPr = quoteSchemaTable(schema, "proveedores");
+  const tPd = quoteSchemaTable(schema, "pagos_proveedores_detalle");
+  const tPp = quoteSchemaTable(schema, "pagos_proveedores");
 
   // fecha_vencimiento existe desde el SQL 52: sin él, fecha + plazo.
   const conVenc =
@@ -100,26 +106,35 @@ export async function listCuentasPorPagar(
            COALESCE(c.plazo_dias, (${VENCE} - ${FECHA})) AS plazo_dias,
            GREATEST(1, COALESCE(c.cuotas,1)) AS cuotas,
            c.total AS total,
+           COALESCE(pg.pagado, 0) AS pagado,
+           (c.total - COALESCE(pg.pagado, 0)) AS saldo,
            round(c.total / GREATEST(1, COALESCE(c.cuotas,1))) AS monto_cuota,
            (${VENCE} < ${HOY}) AS vencida,
            (${VENCE} - ${HOY}) AS dias_para_vencer
       FROM ${tC} c
       LEFT JOIN ${tPr} pr ON pr.id = c.proveedor_id
+      LEFT JOIN LATERAL (
+        SELECT sum(d.monto) AS pagado
+          FROM ${tPd} d JOIN ${tPp} p ON p.id = d.pago_id
+         WHERE d.compra_id = c.id AND d.activo AND p.estado = 'activo'
+      ) pg ON true
      WHERE ${where.join(" AND ")}
      ORDER BY ${VENCE} ASC, c.numero_control ASC`;
 
   const { rows } = await pool().query<CuentaPagarRow>(sql, params);
 
   // Filtro por estado (vencidas / por vencer) en JS para no complicar el SQL.
-  if (f.estado === "vencidas") return rows.filter((r) => r.vencida);
-  if (f.estado === "por_vencer") return rows.filter((r) => !r.vencida);
-  return rows;
+  const pendientes = rows.filter((r) => Number(r.saldo) > 0);
+  if (f.estado === "pagadas") return rows.filter((r) => Number(r.saldo) <= 0);
+  if (f.estado === "vencidas") return pendientes.filter((r) => r.vencida);
+  if (f.estado === "por_vencer") return pendientes.filter((r) => !r.vencida);
+  return pendientes;
 }
 
 export function computeTotals(rows: CuentaPagarRow[]): CuentaPagarTotals {
   const t: CuentaPagarTotals = { cantidad: rows.length, total: 0, vencido: 0, por_vencer: 0 };
   for (const r of rows) {
-    const v = Number(r.total) || 0;
+    const v = Number(r.saldo) || 0;
     t.total += v;
     if (r.vencida) t.vencido += v; else t.por_vencer += v;
   }

@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     const totalsRow: CuentaPagarRow = {
       compra_id: "", numero_control: "TOTALES", fecha: null, fecha_vencimiento: null,
       proveedor_id: null, proveedor: null, ruc: null, tipo_comprobante: null, numero_comprobante: null,
-      timbrado: null, plazo_dias: null, cuotas: 0, total: totals.total, monto_cuota: 0,
+      timbrado: null, plazo_dias: null, cuotas: 0, total: totals.total, pagado: 0, saldo: totals.total, monto_cuota: 0,
       vencida: false, dias_para_vencer: null,
     };
 
@@ -40,7 +40,9 @@ export async function GET(request: NextRequest) {
         { header: "PLAZO_DIAS", value: (r) => (r.plazo_dias == null ? "" : Number(r.plazo_dias)), width: 10 },
         { header: "CUOTAS", value: (r) => (r.cuotas ? Number(r.cuotas) : ""), width: 8 },
         { header: "MONTO_CUOTA", value: (r) => num(r.monto_cuota), width: 14 },
-        { header: "TOTAL_ADEUDADO", value: (r) => num(r.total), width: 16 },
+        { header: "TOTAL_FACTURA", value: (r) => (r.numero_control === "TOTALES" ? "" : num(r.total)), width: 16 },
+        { header: "PAGADO", value: (r) => (r.numero_control === "TOTALES" ? "" : num(r.pagado)), width: 14 },
+        { header: "TOTAL_ADEUDADO", value: (r) => num(r.saldo), width: 16 },
         { header: "ESTADO", value: (r) => (r.numero_control === "TOTALES" ? "" : r.vencida ? "VENCIDA" : "POR VENCER"), width: 12 },
       ],
       { sheetName: "Cuentas por Pagar" }
