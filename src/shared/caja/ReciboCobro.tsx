@@ -149,7 +149,7 @@ export default function ReciboCobro({
 
   return (
     <div className="fixed inset-0 z-[130] overflow-y-auto bg-slate-900/60 backdrop-blur-sm">
-      <style>{`@media print { @page { size: ${ANCHO_MM}mm ${largoMm}mm; margin: 0; } .no-imprimir { display: none !important; } body { margin: 0 !important; } }`}</style>
+      <style>{`@media print { @page { size: ${ANCHO_MM}mm ${largoMm}mm; margin: 0; } .no-imprimir { display: none !important; } body { margin: 0 !important; } .ticket-recibo, .ticket-recibo * { color: #000 !important; -webkit-text-stroke: 0.25px #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
       <div className="mx-auto max-w-[520px] px-4 py-5">
         <div className="no-imprimir mb-3 flex flex-wrap justify-center gap-2">
           <button
@@ -191,7 +191,7 @@ export default function ReciboCobro({
             se vea del tamanyo real. El estilo print lo deja tal cual. */}
         <div
           ref={refTicket}
-          className="mx-auto bg-white px-[3mm] py-[3mm] font-[monospace] text-[10pt] leading-[1.2] text-black shadow-md print:shadow-none"
+          className="ticket-recibo mx-auto bg-white px-[3mm] py-[3mm] font-[monospace] text-[10pt] font-bold leading-[1.2] text-black shadow-md print:shadow-none"
           style={{ width: `${ANCHO_MM}mm`, pageBreakAfter: "auto" }}
         >
           {/* Encabezado */}
@@ -200,20 +200,20 @@ export default function ReciboCobro({
               {emisor?.razon_social ?? emisor?.nombre_fantasia ?? "Distribuidora JM"}
             </p>
             {emisor?.ruc ? <p>RUC: {emisor.ruc}</p> : null}
-            {ubicacion ? <p className="text-[8pt]">{ubicacion}</p> : null}
-            {emisor?.telefono ? <p className="text-[8pt]">Tel: {emisor.telefono}</p> : null}
+            {ubicacion ? <p className="text-[9pt]">{ubicacion}</p> : null}
+            {emisor?.telefono ? <p className="text-[9pt]">Tel: {emisor.telefono}</p> : null}
           </div>
 
           <div className="my-2 border-t border-dashed border-black" />
 
-          <p className="text-center text-[12pt] font-bold">RECIBO DE DINERO</p>
-          <p className="text-center">N° {datos.reciboNumero}</p>
+          <p className="text-center text-[12pt] font-extrabold">RECIBO DE DINERO</p>
+          <p className="text-center text-[12pt] font-extrabold">N° {datos.reciboNumero}</p>
           <p className="text-center">{fechaCorta(datos.fecha)}</p>
 
           <div className="my-2 border-t border-dashed border-black" />
 
           {/* Monto grande */}
-          <p className="text-center text-[16pt] font-bold tabular-nums">
+          <p className="text-center text-[18pt] font-black tabular-nums">
             Gs. {miles(datos.monto)}
           </p>
 
@@ -222,18 +222,18 @@ export default function ReciboCobro({
           {/* Cuerpo */}
           <div className="space-y-1.5">
             <div>
-              <p className="text-[8pt] font-bold uppercase">Recibí de</p>
-              <p className="uppercase">
+              <p className="text-[9pt] font-extrabold uppercase">Recibí de</p>
+              <p className="text-[11pt] font-extrabold uppercase">
                 {datos.cliente}
                 {datos.clienteRuc ? ` (${datos.clienteRuc})` : ""}
               </p>
             </div>
             <div>
-              <p className="text-[8pt] font-bold uppercase">La suma de guaraníes</p>
+              <p className="text-[9pt] font-extrabold uppercase">La suma de guaraníes</p>
               <p className="uppercase leading-tight">{numeroALetras(datos.monto)}.-</p>
             </div>
             <div>
-              <p className="text-[8pt] font-bold uppercase">En concepto de</p>
+              <p className="text-[9pt] font-extrabold uppercase">En concepto de</p>
               <p className="leading-tight">{conceptoTexto}</p>
               {datos.detalle && datos.detalle.length > 0 ? (
                 <ul className="mt-1 space-y-0.5 text-[9pt] leading-tight">
@@ -254,7 +254,7 @@ export default function ReciboCobro({
               ) : null}
             </div>
             <div className="flex items-baseline gap-2">
-              <p className="text-[8pt] font-bold uppercase">Forma de pago:</p>
+              <p className="text-[9pt] font-extrabold uppercase">Forma de pago:</p>
               <p className="uppercase">{medioLabel(datos.medioPago)}</p>
             </div>
           </div>
@@ -264,10 +264,10 @@ export default function ReciboCobro({
           {/* Firma */}
           <div className="mt-5 text-center">
             <div className="mx-auto w-[55mm] border-t border-black" />
-            <p className="mt-0.5 text-[8pt]">Firma y aclaración</p>
+            <p className="mt-0.5 text-[9pt]">Firma y aclaración</p>
           </div>
 
-          <p className="mt-3 text-center text-[8pt] text-slate-500">
+          <p className="mt-3 text-center text-[9pt] text-black">
             ¡Gracias por su pago!
           </p>
         </div>
