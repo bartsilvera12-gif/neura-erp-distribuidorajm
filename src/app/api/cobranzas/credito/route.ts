@@ -54,7 +54,9 @@ export async function GET(request: NextRequest) {
     );
     const colVenta = new Set(colsQ.rows.filter((r) => r.tabla === "ventas").map((r) => r.columna));
 
-    const candidatos = ["razon_social", "nombre", "empresa", "nombre_contacto"].filter((c) =>
+    // Mismo nombre que ve el resto del sistema (Gestión de Clientes): la razón social
+    // es el nombre fiscal y va al final; si no, un comedor figuraba con el nombre del dueño.
+    const candidatos = ["empresa", "nombre_contacto", "nombre", "razon_social"].filter((c) =>
       colCliente.has(c)
     );
     const exprNombre =
