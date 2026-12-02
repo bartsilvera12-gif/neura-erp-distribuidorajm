@@ -642,8 +642,10 @@ function ModalMulticobro({
   };
   type Medio = "efectivo" | "transferencia" | "cheque";
   const [medio, setMedio] = useState<Medio>("efectivo");
-  const [entrega, setEntrega] = useState(String(Math.round(totalDeuda)));
-  const [asignado, setAsignado] = useState<Record<string, string>>(() => repartir(Math.round(totalDeuda)));
+  // Arranca vacío: si arrancara con la deuda completa, un "Cobrar" sin tocar
+  // el campo cancelaba todas las facturas por error. El parcial se escribe y se reparte.
+  const [entrega, setEntrega] = useState("");
+  const [asignado, setAsignado] = useState<Record<string, string>>(() => repartir(0));
   const [banco, setBanco] = useState("");
   const [numeroCheque, setNumeroCheque] = useState("");
   const [fechaEmision, setFechaEmision] = useState("");
