@@ -878,7 +878,10 @@ function ModalCobro({
   // y mixto (reparte el cobro entre los otros tres).
   type Medio = "efectivo" | "transferencia" | "cheque" | "mixto";
   const [medio, setMedio] = useState<Medio>("efectivo");
-  const [monto, setMonto] = useState(String(Math.round(venta.saldo)));
+  // El monto arranca vacío: si arrancara con el saldo completo, un "Registrar
+  // cobro" sin tocar el campo cancelaba la deuda entera por error. Para cobrar
+  // todo está el botón "Cobrar todo".
+  const [monto, setMonto] = useState("");
   // Datos específicos para transferencia y cheque (un solo medio).
   const [banco, setBanco] = useState("");
   const [numeroCheque, setNumeroCheque] = useState("");
@@ -1026,9 +1029,17 @@ function ModalCobro({
               inputMode="numeric"
               value={monto}
               onChange={(e) => { setError(null); setMonto(e.target.value); }}
+              placeholder="Cuánto paga el cliente"
               className="h-11 w-full rounded-lg border border-slate-200 px-3 text-lg font-bold tabular-nums outline-none focus:ring-2 focus:ring-[#4FAEB2]"
               autoFocus
             />
+            <button
+              type="button"
+              onClick={() => { setError(null); setMonto(String(Math.round(venta.saldo))); }}
+              className="mt-1.5 text-xs font-semibold text-[#3F8E91]"
+            >
+              Cobrar todo ({gs(venta.saldo)})
+            </button>
           </label>
         ) : null}
 
