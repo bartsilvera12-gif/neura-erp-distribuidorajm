@@ -121,7 +121,7 @@ export default function VentasPage() {
 
   useEffect(() => {
     let cancelled = false;
-    getVentas().then((data) => {
+    getVentas({ desde: fechaDesde || undefined, hasta: fechaHasta || undefined }).then((data) => {
       if (cancelled) return;
       const ordenadas = [...data].sort((a, b) => {
         const ta = new Date(a.fecha).getTime();
@@ -133,7 +133,7 @@ export default function VentasPage() {
     return () => {
       cancelled = true;
     };
-  }, [recarga]);
+  }, [recarga, fechaDesde, fechaHasta]);
 
   const filtradas = todas.filter((v) => {
     // Rango de fechas (zona Asunción). Un extremo vacío = sin tope por ese lado.

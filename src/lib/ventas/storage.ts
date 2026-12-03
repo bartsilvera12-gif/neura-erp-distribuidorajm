@@ -8,9 +8,13 @@ export type ResultadoGuardarVenta =
 /**
  * Lista ventas del tenant (misma fuente que el dashboard: tablas `ventas` / `ventas_items`).
  */
-export async function getVentas(): Promise<Venta[]> {
+export async function getVentas(rango?: { desde?: string; hasta?: string }): Promise<Venta[]> {
   try {
-    const res = await fetchWithSupabaseSession("/api/ventas", { cache: "no-store" });
+    const qs = new URLSearchParams();
+    if (rango?.desde) qs.set("desde", rango.desde);
+    if (rango?.hasta) qs.set("hasta", rango.hasta);
+    const url = qs.toString() ? `/api/ventas?${qs.toString()}` : "/api/ventas";
+    const res = await fetchWithSupabaseSession(url, { cache: "no-store" });
     const json = (await res.json()) as {
       success?: boolean;
       data?: { ventas?: Venta[] };

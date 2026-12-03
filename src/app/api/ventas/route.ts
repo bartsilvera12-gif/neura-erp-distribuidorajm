@@ -107,12 +107,30 @@ export async function GET(request: NextRequest) {
       .map((c) => (opc.has(c) ? c : `NULL::text AS ${c}`))
       .join(", ");
 
+    // Rango opcional (días YYYY-MM-DD en hora de Asunción, ambos inclusive).
+    // Se filtra en la base: así un día viejo no queda fuera por el tope de filas.
+    const sp = request.nextUrl.searchParams;
+    const diaOk = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);
+    const desde = diaOk(sp.get("desde"));
+    const hasta = diaOk(sp.get("hasta"));
+    const params: unknown[] = [empresaId];
+    let filtroFecha = "";
+    if (desde) {
+      params.push(desde);
+      filtroFecha += ` AND (fecha AT TIME ZONE 'America/Asuncion')::date >= $${params.length}::date`;
+    }
+    if (hasta) {
+      params.push(hasta);
+      filtroFecha += ` AND (fecha AT TIME ZONE 'America/Asuncion')::date <= $${params.length}::date`;
+    }
+    const tope = desde || hasta ? 5000 : 500;
+
     const ventasQ = await queryWithRetry<VentaRow>(pool,
       `SELECT id, empresa_id, numero_control, moneda, tipo_cambio, subtotal, monto_iva,
               total, tipo_venta, plazo_dias, fecha, estado, ${extra}
-         FROM ${tV} WHERE empresa_id = $1::uuid
-        ORDER BY fecha DESC LIMIT 500`,
-      [empresaId]
+         FROM ${tV} WHERE empresa_id = $1::uuid${filtroFecha}
+        ORDER BY fecha DESC LIMIT ${tope}`,
+      params
     );
 
     // Datos para el detalle: nombre del cliente, camión del reparto y unidad
