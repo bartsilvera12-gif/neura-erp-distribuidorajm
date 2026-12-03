@@ -118,11 +118,14 @@ export default function VentasPage() {
   const [ticket,     setTicket]     = useState<Venta | null>(null);
   const [editandoPago, setEditandoPago] = useState<Venta | null>(null);
   const [recarga,    setRecarga]    = useState(0);
+  const [cargando,   setCargando]   = useState(true);
 
   useEffect(() => {
     let cancelled = false;
+    setCargando(true);
     getVentas({ desde: fechaDesde || undefined, hasta: fechaHasta || undefined }).then((data) => {
       if (cancelled) return;
+      setCargando(false);
       const ordenadas = [...data].sort((a, b) => {
         const ta = new Date(a.fecha).getTime();
         const tb = new Date(b.fecha).getTime();
@@ -333,7 +336,7 @@ export default function VentasPage() {
             </button>
           )}
           <span className="ml-auto text-sm text-gray-400">
-            {filtradas.length} de {todas.length} ventas
+            {cargando ? "Cargando ventas…" : `${filtradas.length} de ${todas.length} ventas`}
           </span>
         </div>
 
@@ -357,7 +360,9 @@ export default function VentasPage() {
               {filtradas.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-gray-400">
-                    {todas.length === 0
+                    {cargando
+                      ? "Cargando ventas…"
+                      : todas.length === 0
                       ? "No hay ventas registradas"
                       : "Ninguna venta coincide con los filtros"}
                   </td>
