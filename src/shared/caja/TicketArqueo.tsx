@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef } from "react";
-import { cantidadProd, saldoFila } from "@/lib/cajas/por-producto";
+import { arrastreFila, cantidadProd, saldoFila } from "@/lib/cajas/por-producto";
 import type { PlanillaArqueo } from "@/lib/cajas/planilla";
 
 /** Ancho del papel térmico en mm. */
@@ -73,6 +73,7 @@ const TicketArqueo = forwardRef<
           <div className="flex justify-between gap-1 pl-2 text-[9.5pt]">
             <span>
               C {cantidadProd(f.cargada)} · D {cantidadProd(f.devuelta)} · V {cantidadProd(f.vendida)} · Saldo {cantidadProd(saldoFila(f))}
+              {arrastreFila(f) !== 0 ? ` (${cantidadProd(arrastreFila(f))} de días anteriores/ajustes)` : ""}
             </span>
             <span className="tabular-nums">{miles(f.monto)}</span>
           </div>

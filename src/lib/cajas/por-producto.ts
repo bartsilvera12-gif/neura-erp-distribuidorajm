@@ -18,6 +18,16 @@ export interface FilaProducto {
 /** Lo que queda en el camión: el saldo real si lo hay; si no, cargado − devuelto − vendido. */
 export const saldoFila = (f: FilaProducto) => f.saldo ?? f.cargada - f.devuelta - f.vendida;
 
+/**
+ * Diferencia entre el saldo real del camión y lo que dan las cargas, devoluciones
+ * y ventas del día (cargada − devuelta − vendida). Distinto de 0 = el camión traía
+ * stock (o faltante) de días anteriores, o hubo ajustes/anulaciones.
+ */
+export const arrastreFila = (f: FilaProducto) => {
+  if (f.saldo === undefined) return 0;
+  return Math.round((f.saldo - (f.cargada - f.devuelta - f.vendida)) * 1000) / 1000;
+};
+
 /** Desglose de ventas de una caja: la condición de venta va separada del medio de cobro. */
 export interface DesgloseVentas {
   total: number;
