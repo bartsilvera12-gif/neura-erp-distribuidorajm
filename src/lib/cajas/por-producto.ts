@@ -15,8 +15,13 @@ export interface FilaProducto {
   saldo?: number;
 }
 
-/** Lo que queda en el camión: el saldo real si lo hay; si no, cargado − devuelto − vendido. */
-export const saldoFila = (f: FilaProducto) => f.saldo ?? f.cargada - f.devuelta - f.vendida;
+/**
+ * Diferencia del día: cargado − vendido − devuelto, solo con los movimientos de
+ * ese día. No arrastra saldos de días anteriores (el stock real acumulado del
+ * camión queda en Inventario, campo `saldo`).
+ */
+export const saldoFila = (f: FilaProducto) =>
+  Math.round((f.cargada - f.devuelta - f.vendida) * 1000) / 1000;
 
 /**
  * Diferencia entre el saldo real del camión y lo que dan las cargas, devoluciones

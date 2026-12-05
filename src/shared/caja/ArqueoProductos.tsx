@@ -1,6 +1,6 @@
 "use client";
 
-import { arrastreFila, cantidadProd, saldoFila, type DesgloseVentas, type FilaProducto } from "@/lib/cajas/por-producto";
+import { cantidadProd, saldoFila, type DesgloseVentas, type FilaProducto } from "@/lib/cajas/por-producto";
 
 const gs = (v: number) => `Gs. ${Math.round(v).toLocaleString("es-PY")}`;
 
@@ -26,7 +26,7 @@ export function VentasPorProducto({ filas }: { filas: FilaProducto[] }) {
               <th className="px-2 py-1.5 text-right font-semibold">Cargada</th>
               <th className="px-2 py-1.5 text-right font-semibold">Devuelta</th>
               <th className="px-2 py-1.5 text-right font-semibold">Vendida</th>
-              <th className="px-2 py-1.5 text-right font-semibold">Saldo en camión</th>
+              <th className="px-2 py-1.5 text-right font-semibold">Diferencia del día</th>
               <th className="px-2 py-1.5 text-right font-semibold">Monto vendido</th>
             </tr>
           </thead>
@@ -44,11 +44,6 @@ export function VentasPorProducto({ filas }: { filas: FilaProducto[] }) {
                   }`}
                 >
                   {cantidadProd(saldoFila(f))}
-                  {arrastreFila(f) !== 0 ? (
-                    <span className="block text-[10px] font-normal text-slate-400">
-                      {cantidadProd(arrastreFila(f))} de días anteriores / ajustes
-                    </span>
-                  ) : null}
                 </td>
                 <td className="whitespace-nowrap px-2 py-1 text-right font-medium tabular-nums text-slate-900">
                   {gs(f.monto)}
