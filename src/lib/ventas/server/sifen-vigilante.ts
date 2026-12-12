@@ -7,6 +7,7 @@ import { assertAllowedChatDataSchema } from "@/lib/supabase/chat-data-schema";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
 import { esRolAdminEmpresaOGlobal } from "@/lib/auth/rol-empresa";
 import { correrPaso, estadoSifen, pasosPendientes } from "@/lib/ventas/server/sifen-pasos";
+import { esperarEnvioDiario } from "@/lib/sifen/envio-fin-de-dia";
 
 /**
  * La factura electrónica de la caja, terminada por detrás.
@@ -100,6 +101,9 @@ export async function vigilarFacturasSifen(
     const e = v.estado_sifen;
     const reciente = ahora - Number(v.fecha_ms) < GRACIA_MS;
     if (e !== "enviado" && reciente) return false;
+    // Las facturas de hoy que todavía no fueron a la SET (firmadas o con el
+    // envío fallado) esperan al envío de la noche; no se reintentan durante el día.
+    if ((e === "firmado" || e === "error_envio") && esperarEnvioDiario(Number(v.fecha_ms))) return false;
     const ultimo = ultimoIntento.get(v.factura_id) ?? 0;
     // La respuesta se pregunta cada vuelta; un paso que falló, cada 5 minutos.
     const espera = e === "enviado" ? CONSULTA_ENVIADO_MS : (fallos.get(v.factura_id) ?? 0) > 0 ? REINTENTO_MS : 0;

@@ -26,6 +26,8 @@ export type EstadoEmision =
   | "enviando"
   | "esperando"
   | "demorado"
+  /** Firmada; el envío a la SET va a la noche. */
+  | "diferido"
   | "aprobado"
   | "rechazado"
   | "error";
@@ -35,6 +37,7 @@ type Respuesta = {
   error?: string;
   data?: {
     sifen_activo?: boolean;
+    envio_diferido?: boolean;
     factura_id?: string;
     estado_sifen?: string | null;
     error?: string | null;
@@ -96,6 +99,11 @@ export function useEmisionSifen(ventaId: string | null, habilitado: boolean) {
     if (e === "rechazado") {
       setEstado("rechazado");
       setMensaje(d.error ?? j.error ?? "La SET rechazó la factura.");
+      return "fin" as const;
+    }
+    if (ok && d.envio_diferido && e && ESTADOS_CON_KUDE.has(e)) {
+      setEstado("diferido");
+      setMensaje(null);
       return "fin" as const;
     }
     if (!ok) {
@@ -190,6 +198,25 @@ export function EstadoFacturaSifen({
 }) {
   const { estado, mensaje, facturaId, kudeListo } = emision;
   if (estado === "inactivo" || estado === "cargando") return null;
+
+  // Firmada y el envío a la SET va a la noche: se imprime y listo.
+  if (kudeListo && estado === "diferido") {
+    return (
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-left">
+        <p className="text-sm font-semibold text-emerald-900">Factura lista · se manda a la SET a la noche</p>
+        <p className="mt-0.5 text-xs text-emerald-800">
+          Podés seguir con la próxima venta. Si la SET la rechaza, te avisamos en la campanita.
+        </p>
+        <button
+          type="button"
+          onClick={onVerKude}
+          className="mt-3 w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
+        >
+          Ver e imprimir factura (KuDE)
+        </button>
+      </div>
+    );
+  }
 
   // Ya firmada: se imprime y la SET sigue por detrás. Se puede pasar a la
   // venta siguiente sin esperar.

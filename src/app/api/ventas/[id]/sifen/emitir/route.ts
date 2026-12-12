@@ -8,6 +8,7 @@ import { esRolAdminEmpresa } from "@/lib/modulos/resolve-effective-modules";
 import { facturaDeVenta } from "@/lib/ventas/server/venta-a-factura";
 import { correrPaso, estadoSifen, pasosPendientes } from "@/lib/ventas/server/sifen-pasos";
 import { soltarFactura, tomarFactura } from "@/lib/ventas/server/sifen-vigilante";
+import { esperarEnvioDiario } from "@/lib/sifen/envio-fin-de-dia";
 
 /**
  * POST /api/ventas/[id]/sifen/emitir
@@ -59,6 +60,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     // Si el vigilante ya la está mandando, no se manda dos veces: la caja
     // sigue preguntando el estado como siempre.
+    // El envío a la SET va al final del día (ver lib/sifen/envio-fin-de-dia.ts):
+    // acá solo se genera y firma, que es lo que hace falta para imprimir.
+    const envioDiferido = esperarEnvioDiario();
     if (tomarFactura(fac.facturaId)) {
       try {
         const antes = await estadoSifen(supabase, auth.empresa_id, fac.facturaId);
@@ -67,7 +71,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         // por detrás, sin hacer esperar a nadie.
         const soloFirmar = request.nextUrl.searchParams.get("hasta") === "firmado";
         for (const paso of pasosPendientes(antes.estado_sifen)) {
-          if (soloFirmar && paso === "enviar") break;
+          if ((soloFirmar || envioDiferido) && paso === "enviar") break;
           const r = await correrPaso(request, fac.facturaId, paso);
           if (!r.ok) {
             const ahora = await estadoSifen(supabase, auth.empresa_id, fac.facturaId);
@@ -88,6 +92,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         sifen_activo: true,
         ambiente: c.ambiente ?? null,
         factura_id: fac.facturaId,
+        envio_diferido: envioDiferido,
         ...despues,
       })
     );
