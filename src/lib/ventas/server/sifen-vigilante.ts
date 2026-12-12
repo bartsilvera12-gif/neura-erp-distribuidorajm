@@ -101,9 +101,12 @@ export async function vigilarFacturasSifen(
     const e = v.estado_sifen;
     const reciente = ahora - Number(v.fecha_ms) < GRACIA_MS;
     if (e !== "enviado" && reciente) return false;
-    // Las facturas de hoy que todavía no fueron a la SET (firmadas o con el
-    // envío fallado) esperan al envío de la noche; no se reintentan durante el día.
-    if ((e === "firmado" || e === "error_envio") && esperarEnvioDiario(Number(v.fecha_ms))) return false;
+    // Las facturas de hoy que todavía no fueron a la SET esperan al envío de la noche.
+    if (e === "firmado" && esperarEnvioDiario(Number(v.fecha_ms))) return false;
+    // Envío fallado: lo reenvía solo lib/sifen/envio-diario.ts una vez por hora
+    // con el MISMO XML firmado. Acá se regeneraba, y eso cambiaba el CDC del
+    // KuDE que ya se llevó el cliente.
+    if (e === "error_envio") return false;
     const ultimo = ultimoIntento.get(v.factura_id) ?? 0;
     // La respuesta se pregunta cada vuelta; un paso que falló, cada 5 minutos.
     const espera = e === "enviado" ? CONSULTA_ENVIADO_MS : (fallos.get(v.factura_id) ?? 0) > 0 ? REINTENTO_MS : 0;
