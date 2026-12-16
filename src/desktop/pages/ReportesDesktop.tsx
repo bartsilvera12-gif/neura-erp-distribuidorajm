@@ -29,6 +29,14 @@ const REPORTES: ReporteCard[] = [
     href: "/reportes/metas-ventas",
   },
   {
+    title: "Ventas del Salón",
+    subtitle: "Solo el punto del salón",
+    description:
+      "Ventas exclusivas del salón (sin camiones ni otras bocas): total vendido, contado, crédito y cantidad de ventas, por día, semana, mes o rango. Exportable a Excel y PDF.",
+    icon: Layers,
+    href: "/reportes/ventas-salon",
+  },
+  {
     title: "Ventas por camión",
     subtitle: "Productos, cantidades e importes",
     description:
