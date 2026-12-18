@@ -7,7 +7,10 @@ import {
   buildSifenCancelacionPreview,
   normalizePlazoCancelacionHoras,
 } from "@/lib/sifen/sifen-cancelacion-rules";
-import type { FacturaElectronicaDTO } from "@/lib/sifen/types";
+import type { FacturaElectronicaDTO, AmbienteSifen } from "@/lib/sifen/types";
+import { downloadSifenCertificadoObject } from "@/lib/sifen/sifen-certificados-storage";
+import { decryptSecret } from "@/lib/sifen/security";
+import { enviarEventoCancelacionSifen, normalizarMotivoEvento } from "@/lib/sifen/evento-cancelacion";
 
 function trimMotivo(raw: unknown): string | null {
   if (raw == null) return null;
@@ -115,6 +118,82 @@ export async function POST(
       );
     }
 
+    // ── Evento de cancelación a la SET: solo se marca local si la SET lo acepta ──
+    const cdc = String(feDto.cdc ?? "").trim();
+    if (cdc.length !== 44) {
+      return NextResponse.json(
+        errorResponse("El documento no tiene un CDC válido; no se puede enviar la cancelación a la SET."),
+        { status: 409 }
+      );
+    }
+    const { data: cfgSet, error: errCfgSet } = await supabase
+      .from("empresa_sifen_config")
+      .select("ambiente, certificado_path, certificado_password_encrypted")
+      .eq("empresa_id", auth.empresa_id)
+      .maybeSingle();
+    if (errCfgSet) return NextResponse.json(errorResponse(errCfgSet.message), { status: 400 });
+    if (!cfgSet) return NextResponse.json(errorResponse("No hay configuración SIFEN."), { status: 400 });
+    const certPath = String((cfgSet as { certificado_path?: string | null }).certificado_path ?? "").trim();
+    const encPwd = (cfgSet as { certificado_password_encrypted?: unknown }).certificado_password_encrypted;
+    if (!certPath || encPwd == null) {
+      return NextResponse.json(
+        errorResponse("Falta el certificado .p12 o su contraseña en configuración SIFEN."),
+        { status: 400 }
+      );
+    }
+    let p12Password: string;
+    try {
+      p12Password = decryptSecret(String(encPwd));
+    } catch (e) {
+      return NextResponse.json(
+        errorResponse(e instanceof Error ? e.message : "No se pudo descifrar la contraseña del certificado."),
+        { status: 400 }
+      );
+    }
+    const p12Dl = await downloadSifenCertificadoObject(supabase, certPath);
+    if (!p12Dl.ok) {
+      return NextResponse.json(
+        errorResponse(`No se pudo descargar el certificado .p12: ${p12Dl.message}`),
+        { status: 400 }
+      );
+    }
+    const ambiente: AmbienteSifen =
+      String((cfgSet as { ambiente?: string }).ambiente ?? "").trim().toLowerCase() === "produccion"
+        ? "produccion"
+        : "test";
+
+    let motivoSet: string;
+    try {
+      motivoSet = normalizarMotivoEvento(motivo);
+    } catch (e) {
+      return NextResponse.json(errorResponse(e instanceof Error ? e.message : "Motivo inválido."), {
+        status: 400,
+      });
+    }
+
+    const resp = await enviarEventoCancelacionSifen({
+      ambiente,
+      cdc,
+      motivo: motivoSet,
+      certificadoP12: p12Dl.data,
+      certificadoPassword: p12Password,
+    });
+
+    if (!resp.cancelado) {
+      return NextResponse.json(
+        {
+          ...errorResponse(
+            resp.dMsgRes?.trim() ||
+              (resp.soapFault
+                ? "La SET devolvió un SOAP Fault al procesar el evento de cancelación."
+                : `La SET no registró la cancelación (HTTP ${resp.httpStatus}).`)
+          ),
+          sifen: { dCodRes: resp.dCodRes, dMsgRes: resp.dMsgRes, httpStatus: resp.httpStatus },
+        },
+        { status: 409 }
+      );
+    }
+
     const canceladoEn = new Date().toISOString();
 
     const { data: updatedFe, error: errUp } = await supabase
@@ -147,6 +226,8 @@ export async function POST(
           factura_id: fid,
           motivo,
           cancelado_en: canceladoEn,
+          set_dCodRes: resp.dCodRes,
+          set_dMsgRes: resp.dMsgRes,
         },
       })
       .select("id")
