@@ -795,7 +795,8 @@ export async function getCompraDetalle(
             ci.costo_unitario::text, ci.iva_tipo, ci.total_linea::text
        FROM ${tCI} ci LEFT JOIN ${tP} p ON p.id = ci.producto_id AND p.empresa_id = ci.empresa_id
       WHERE ci.compra_id = $1::uuid AND ci.empresa_id = $2::uuid
-      ORDER BY ci.orden_linea NULLS LAST, ci.created_at`,
+      ORDER BY (CASE WHEN p.sku::text ~ '^[0-9]+$' THEN p.sku::text::numeric END) DESC NULLS LAST,
+               p.sku::text DESC NULLS LAST, ci.orden_linea NULLS LAST, ci.created_at`,
     [compraId, empresaId]
   );
   const items = rows.map((r) => ({
