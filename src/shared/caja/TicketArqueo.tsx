@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef } from "react";
-import { cantidadProd, saldoFila } from "@/lib/cajas/por-producto";
+import { cantidadProd, ordenarPorCodigo, saldoFila } from "@/lib/cajas/por-producto";
 import type { PlanillaArqueo } from "@/lib/cajas/planilla";
 
 /** Ancho del papel térmico en mm. */
@@ -65,7 +65,7 @@ const TicketArqueo = forwardRef<
       <p className="font-bold">PRODUCTOS</p>
       <p className="text-[8.5pt]">Cód · Producto / Carg · Dev · Vend · Dif · Monto</p>
       {s.por_producto.length === 0 ? <p>Sin productos.</p> : null}
-      {s.por_producto.map((f) => (
+      {ordenarPorCodigo(s.por_producto).map((f) => (
         <div key={f.producto_id} className="mt-1" style={{ breakInside: "avoid" }}>
           <p className="break-words">
             {f.codigo} {f.producto}

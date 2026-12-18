@@ -1,6 +1,6 @@
 "use client";
 
-import { cantidadProd, saldoFila, type DesgloseVentas, type FilaProducto } from "@/lib/cajas/por-producto";
+import { cantidadProd, ordenarPorCodigo, saldoFila, type DesgloseVentas, type FilaProducto } from "@/lib/cajas/por-producto";
 
 const gs = (v: number) => `Gs. ${Math.round(v).toLocaleString("es-PY")}`;
 
@@ -8,8 +8,10 @@ const gs = (v: number) => `Gs. ${Math.round(v).toLocaleString("es-PY")}`;
  * Vendido por producto: código, producto, cargado al camión, devuelto, vendido
  * y monto. Sirve para verificar cargas, ventas y devoluciones del camión.
  */
-export function VentasPorProducto({ filas }: { filas: FilaProducto[] }) {
-  if (filas.length === 0) return null;
+export function VentasPorProducto({ filas: filasSinOrden }: { filas: FilaProducto[] }) {
+  if (filasSinOrden.length === 0) return null;
+  // Orden numérico por código (menor a mayor); los códigos no numéricos van al final, alfabéticos.
+  const filas = ordenarPorCodigo(filasSinOrden);
   const total = filas.reduce((s, f) => s + f.monto, 0);
   return (
     <div className="mt-3 overflow-hidden rounded-xl border border-slate-200">

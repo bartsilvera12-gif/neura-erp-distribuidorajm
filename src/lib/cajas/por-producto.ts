@@ -15,6 +15,13 @@ export interface FilaProducto {
   saldo?: number;
 }
 
+/** Productos ordenados por código, numéricamente (73, 1575, 2283…), de menor a mayor. */
+export function ordenarPorCodigo<T extends { codigo: string }>(filas: T[]): T[] {
+  return [...filas].sort((a, b) =>
+    String(a.codigo ?? "").localeCompare(String(b.codigo ?? ""), "es", { numeric: true }),
+  );
+}
+
 /**
  * Diferencia del día: cargado − vendido − devuelto, solo con los movimientos de
  * ese día. No arrastra saldos de días anteriores (el stock real acumulado del
