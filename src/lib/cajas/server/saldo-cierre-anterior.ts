@@ -26,7 +26,7 @@ export async function saldoCierreAnterior(
   const colsQ = await db.query<{ c: string }>(
     `SELECT column_name AS c FROM information_schema.columns
       WHERE table_schema = $1 AND table_name = 'cajas'
-        AND column_name IN ('monto_cierre_contado', 'fecha_cierre', 'abierta_por', 'usuario_id')`,
+        AND column_name IN ('monto_cierre_contado', 'fecha_cierre', 'abierta_por', 'usuario_id', 'monto_esperado_efectivo')`,
     [schema]
   );
   const cols = new Set(colsQ.rows.map((r) => r.c));
@@ -41,10 +41,12 @@ export async function saldoCierreAnterior(
   const orden = cols.has("fecha_cierre") ? "fecha_cierre DESC NULLS LAST" : "fecha_apertura DESC";
 
   const q = await db.query<{ monto: string | null }>(
-    `SELECT monto_cierre_contado::text AS monto
+    // Se toma el ÚLTIMO cierre, no el último que tenga contado: si la caja se
+    // cerró sola a las 23:00 sin conteo, vale el efectivo esperado de ese cierre
+    // (y no el de un cierre viejo, que arrancaría la jornada con un monto equivocado).
+    `SELECT COALESCE(monto_cierre_contado, ${cols.has("monto_esperado_efectivo") ? "monto_esperado_efectivo" : "NULL"})::text AS monto
        FROM ${tC}
       WHERE empresa_id = $1::uuid AND estado = 'cerrada'${filtroDueno}
-        AND monto_cierre_contado IS NOT NULL
       ORDER BY ${orden}
       LIMIT 1`,
     filtroDueno ? [empresaId, usuarioId] : [empresaId]
