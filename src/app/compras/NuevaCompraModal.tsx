@@ -346,11 +346,17 @@ export default function NuevaCompraModal({
     }
     // El cursor va a la cantidad de ese renglón: se escribe y se sigue.
     const idx = ya === -1 ? 0 : ya;
-    requestAnimationFrame(() => {
+    // Se reintenta hasta que el renglón ya esté dibujado y tome el foco.
+    const enfocar = (intentos: number) => {
       const el = document.getElementById(`compra-cant-${idx}`) as HTMLInputElement | null;
-      el?.focus();
-      el?.select();
-    });
+      if (el) {
+        el.focus();
+        el.select();
+        if (document.activeElement === el || intentos <= 0) return;
+      } else if (intentos <= 0) return;
+      setTimeout(() => enfocar(intentos - 1), 30);
+    };
+    setTimeout(() => enfocar(10), 0);
   }
   function cambiar(i: number, patch: Partial<Linea>) {
     setLineas((prev) =>
@@ -544,7 +550,7 @@ export default function NuevaCompraModal({
             const idx = m[2];
             const destino =
               campo === "cant"
-                ? `compra-costo-${idx}`
+                ? `compra-precio-${idx}`
                 : campo === "costo"
                   ? `compra-precio-${idx}`
                   : "compra-buscar";
