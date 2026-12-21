@@ -420,7 +420,29 @@ export function VisorKude({ facturaId }: { facturaId: string }) {
  * El KuDE (PDF oficial de la factura electrónica). Se baja con la sesión del
  * usuario y se muestra en la pantalla; Imprimir manda ese mismo PDF.
  */
-function KudePdf({ facturaId }: { facturaId: string }) {
+export function VisorKudeNc({ notaCreditoId }: { notaCreditoId: string }) {
+  return (
+    <KudePdf
+      facturaId={notaCreditoId}
+      endpoint={`/api/notas-credito/${notaCreditoId}/sifen/kude`}
+      titulo="Nota de crédito (KuDE)"
+      archivo="nota-credito"
+    />
+  );
+}
+
+function KudePdf({
+  facturaId,
+  endpoint,
+  titulo = "Factura electrónica (KuDE)",
+  archivo = "factura",
+}: {
+  facturaId: string;
+  endpoint?: string;
+  titulo?: string;
+  archivo?: string;
+}) {
+  const urlApi = endpoint ?? `/api/facturas/${facturaId}/sifen/kude`;
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -430,7 +452,7 @@ function KudePdf({ facturaId }: { facturaId: string }) {
     let cancelado = false;
     (async () => {
       try {
-        const res = await fetchWithSupabaseSession(`/api/facturas/${facturaId}/sifen/kude`);
+        const res = await fetchWithSupabaseSession(urlApi);
         if (!res.ok) {
           const j = (await res.json().catch(() => ({}))) as { error?: string };
           throw new Error(j.error ?? `No se pudo obtener el KuDE (${res.status}).`);
@@ -446,7 +468,7 @@ function KudePdf({ facturaId }: { facturaId: string }) {
       cancelado = true;
       if (objeto) URL.revokeObjectURL(objeto);
     };
-  }, [facturaId]);
+  }, [urlApi]);
 
   if (error) {
     return <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>;
@@ -455,14 +477,14 @@ function KudePdf({ facturaId }: { facturaId: string }) {
     return (
       <p className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
         <Loader2 className="h-4 w-4 animate-spin" />
-        Cargando factura…
+        {archivo === "factura" ? "Cargando factura…" : "Cargando nota de crédito…"}
       </p>
     );
   }
 
   function imprimir() {
     if (url && esDispositivoMovil()) {
-      abrirPdfParaImprimir(url, `factura-${facturaId.slice(0, 8)}.pdf`);
+      abrirPdfParaImprimir(url, `${archivo}-${facturaId.slice(0, 8)}.pdf`);
       return;
     }
     const w = frame.current?.contentWindow;
@@ -487,7 +509,7 @@ function KudePdf({ facturaId }: { facturaId: string }) {
         </button>
         <a
           href={url}
-          download={`factura-${facturaId.slice(0, 8)}.pdf`}
+          download={`${archivo}-${facturaId.slice(0, 8)}.pdf`}
           className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
         >
           <Download className="h-4 w-4" />
@@ -506,7 +528,7 @@ function KudePdf({ facturaId }: { facturaId: string }) {
       <iframe
         ref={frame}
         src={url}
-        title="Factura electrónica (KuDE)"
+        title={titulo}
         className="h-[75vh] w-full rounded-lg border border-slate-200 bg-white"
       />
     </div>

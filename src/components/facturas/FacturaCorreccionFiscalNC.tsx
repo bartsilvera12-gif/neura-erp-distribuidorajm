@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
+import BotonKudeNc from "@/components/nota-credito/BotonKudeNc";
 import type { NotaCreditoListItemDTO, SifenPrevueloFacturaNcDTO } from "@/lib/nota-credito/types";
 
 const MSG_BLOQUEO_TIMBRADO_ORIGEN =
@@ -518,6 +519,7 @@ export function FacturaCorreccionFiscalNC({
                             {pasoTestOv.label}
                           </button>
                         ) : null}
+                        <BotonKudeNc notaCreditoId={nc.id} estadoSifen={nc.estado_sifen} />
                         {nc.estado_erp === "borrador" ? (
                           <button
                             type="button"

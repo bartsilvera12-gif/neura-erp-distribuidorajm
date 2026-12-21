@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import CancelarNotaCreditoSet from "@/components/nota-credito/CancelarNotaCreditoSet";
+import BotonKudeNc from "@/components/nota-credito/BotonKudeNc";
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
@@ -302,6 +303,11 @@ export default function NotaCreditoDetalleClient({
           </details>
         </section>
       )}
+
+      <BotonKudeNc
+        notaCreditoId={String(nc.id)}
+        estadoSifen={ne?.estado_sifen == null ? null : String(ne.estado_sifen)}
+      />
 
       <CancelarNotaCreditoSet
         ncId={String(nc.id)}

@@ -29,6 +29,8 @@ export type BuildKudePdfInput = {
   qrUrl: string;
   /** Branding opcional. Si no viene o es inválido, se usa el diseño Neura. */
   branding?: KudeBranding | null;
+  /** Solo NC: número de la factura que corrige (para mostrar junto al CDC de origen). */
+  facturaOrigenNumero?: string | null;
 };
 
 const A4_W = 595.28;
@@ -250,7 +252,10 @@ function drawTableChunk(
 }
 
 export async function buildKudePdfBuffer(input: BuildKudePdfInput): Promise<Buffer> {
-  const { parsed, numeroFactura, dProtAut, qrUrl, branding } = input;
+  const { parsed, numeroFactura, dProtAut, qrUrl, branding, facturaOrigenNumero } = input;
+  const esNc = parsed.notaCredito != null;
+  const tituloDoc = esNc ? "Nota de crédito electrónica" : "Factura electrónica";
+  const refErp = esNc ? "Ref. ERP (factura)" : "Ref. ERP";
 
   /**
    * Branding resolution: si la empresa configuró color/logo válidos, los usamos;
@@ -271,7 +276,7 @@ export async function buildKudePdfBuffer(input: BuildKudePdfInput): Promise<Buff
   });
 
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.setTitle(`KuDE — Factura ${numeroFactura}`);
+  pdfDoc.setTitle(`KuDE — ${esNc ? "Nota de crédito" : "Factura"} ${numeroFactura}`);
   pdfDoc.setAuthor("Neura ERP");
 
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
@@ -388,11 +393,11 @@ export async function buildKudePdfBuffer(input: BuildKudePdfInput): Promise<Buff
   rightBaseline += rightLineLead;
   drawTextRight(page, `Vigencia: ${parsed.timbrado.dFeIniT}`, rightEdge, rightBaseline, 8, font, BLACK);
   rightBaseline += rightLineLead;
-  drawTextRight(page, "Tipo de documento: Factura electrónica", rightEdge, rightBaseline, 8, font, BLACK);
+  drawTextRight(page, `Tipo de documento: ${tituloDoc}`, rightEdge, rightBaseline, 8, font, BLACK);
   rightBaseline += rightLineLead;
   drawTextRight(page, `Nº: ${nroTimbrado}`, rightEdge, rightBaseline, 9, fontBold, BLACK);
   rightBaseline += rightLineLead;
-  drawTextRight(page, `Ref. ERP: ${numeroFactura}`, rightEdge, rightBaseline, 7, font, GRAY);
+  drawTextRight(page, `${refErp}: ${esNc ? facturaOrigenNumero || numeroFactura : numeroFactura}`, rightEdge, rightBaseline, 7, font, GRAY);
 
   cursorTop += headerH + 10;
 
@@ -487,6 +492,41 @@ export async function buildKudePdfBuffer(input: BuildKudePdfInput): Promise<Buff
   drawLabelValue(page, col2X, yRec, "Tel.: ", parsed.receptor.telefono || "—", fontBold, font, labSz, primary);
 
   cursorTop += opCliH + 10;
+
+  /* Nota de crédito: factura que corrige y motivo */
+  if (parsed.notaCredito) {
+    sectionTitle("DOCUMENTO ASOCIADO (FACTURA QUE SE CORRIGE)");
+    const cdcOrigenLines = wrapByChars(parsed.notaCredito.cdcOrigen || "—", 60);
+    const motivoLines = wrapByChars(parsed.notaCredito.motivo || "—", 80);
+    const ncBoxH = 14 + 11 * (1 + cdcOrigenLines.length + motivoLines.length) + 4;
+    drawRectFromTop(page, margin, cursorTop, innerW, ncBoxH, { fill: rgb(1, 1, 1), border: primary });
+    let yNc = cursorTop + 10;
+    drawLabelValue(
+      page,
+      col1X,
+      yNc,
+      "Factura Nº: ",
+      facturaOrigenNumero || "—",
+      fontBold,
+      font,
+      labSz,
+      primary
+    );
+    yNc += 11;
+    drawLabelValue(page, col1X, yNc, "CDC origen: ", cdcOrigenLines[0] ?? "—", fontBold, font, labSz, primary);
+    yNc += 11;
+    for (const ln of cdcOrigenLines.slice(1)) {
+      page.drawText(ln, { x: col1X, y: baselineFromTop(page, yNc), size: labSz, font, color: BLACK });
+      yNc += 11;
+    }
+    drawLabelValue(page, col1X, yNc, "Motivo: ", motivoLines[0] ?? "—", fontBold, font, labSz, primary);
+    yNc += 11;
+    for (const ln of motivoLines.slice(1)) {
+      page.drawText(ln, { x: col1X, y: baselineFromTop(page, yNc), size: labSz, font, color: BLACK });
+      yNc += 11;
+    }
+    cursorTop += ncBoxH + 10;
+  }
 
   /* Tabla */
   sectionTitle("DETALLE DE LA MERCADERÍA / SERVICIOS");
