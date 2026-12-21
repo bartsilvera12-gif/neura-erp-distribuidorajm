@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     const totalsRow: CuentaPagarRow = {
       compra_id: "", numero_control: "TOTALES", fecha: null, fecha_vencimiento: null,
       proveedor_id: null, proveedor: null, ruc: null, tipo_comprobante: null, numero_comprobante: null,
-      timbrado: null, plazo_dias: null, cuotas: 0, total: totals.total, pagado: 0, saldo: totals.total, monto_cuota: 0,
+      timbrado: null, plazo_dias: null, cuotas: 0, total: totals.total, pagado: 0, nota_credito: 0, saldo: totals.total, monto_cuota: 0,
       vencida: false, dias_para_vencer: null,
     };
 

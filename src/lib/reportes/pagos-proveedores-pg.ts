@@ -50,6 +50,8 @@ export async function registrarPagoProveedor(schemaRaw: string, empresaId: strin
   const tC = quoteSchemaTable(schema, "compras");
   const tPd = quoteSchemaTable(schema, "pagos_proveedores_detalle");
   const tPp = quoteSchemaTable(schema, "pagos_proveedores");
+  const tA = quoteSchemaTable(schema, "notas_credito_proveedor_aplicaciones");
+  const tN = quoteSchemaTable(schema, "notas_credito_proveedor");
 
   if (!input.numero_recibo.trim()) throw new PagoValidationError("Falta el número de recibo.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.fecha)) throw new PagoValidationError("Fecha inválida.");
@@ -73,7 +75,9 @@ export async function registrarPagoProveedor(schemaRaw: string, empresaId: strin
       const { rows } = await client.query<{ total: string; proveedor_id: string; pagado: string; numero_control: string }>(
         `SELECT c.total, c.proveedor_id, c.numero_control,
                 COALESCE((SELECT sum(d.monto) FROM ${tPd} d JOIN ${tPp} p ON p.id = d.pago_id
-                           WHERE d.compra_id = c.id AND d.activo AND p.estado = 'activo'), 0) AS pagado
+                           WHERE d.compra_id = c.id AND d.activo AND p.estado = 'activo'), 0)
+                + COALESCE((SELECT sum(a.monto) FROM ${tA} a JOIN ${tN} n ON n.id = a.nota_id
+                           WHERE a.compra_id = c.id AND a.activo AND n.estado = 'activo'), 0) AS pagado
            FROM ${tC} c
           WHERE c.id = $1::uuid AND c.empresa_id = $2::uuid AND c.tipo_pago = 'credito' AND COALESCE(c.estado,'') <> 'anulada'
           FOR UPDATE`,

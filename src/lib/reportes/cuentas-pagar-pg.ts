@@ -31,7 +31,9 @@ export interface CuentaPagarRow {
   total: string | number;
   /** Pagado hasta ahora con recibos a proveedor. */
   pagado: string | number;
-  /** total - pagado: lo que todavía se debe. */
+  /** Descontado con notas de crédito del proveedor. */
+  nota_credito: string | number;
+  /** total - pagado - notas de crédito: lo que todavía se debe. */
   saldo: string | number;
   monto_cuota: string | number;
   vencida: boolean;
@@ -69,6 +71,8 @@ export async function listCuentasPorPagar(
   const tPr = quoteSchemaTable(schema, "proveedores");
   const tPd = quoteSchemaTable(schema, "pagos_proveedores_detalle");
   const tPp = quoteSchemaTable(schema, "pagos_proveedores");
+  const tA = quoteSchemaTable(schema, "notas_credito_proveedor_aplicaciones");
+  const tN = quoteSchemaTable(schema, "notas_credito_proveedor");
 
   // fecha_vencimiento existe desde el SQL 52: sin él, fecha + plazo.
   const conVenc =
@@ -107,7 +111,8 @@ export async function listCuentasPorPagar(
            GREATEST(1, COALESCE(c.cuotas,1)) AS cuotas,
            c.total AS total,
            COALESCE(pg.pagado, 0) AS pagado,
-           (c.total - COALESCE(pg.pagado, 0)) AS saldo,
+           COALESCE(nc.descuento, 0) AS nota_credito,
+           (c.total - COALESCE(pg.pagado, 0) - COALESCE(nc.descuento, 0)) AS saldo,
            round(c.total / GREATEST(1, COALESCE(c.cuotas,1))) AS monto_cuota,
            (${VENCE} < ${HOY}) AS vencida,
            (${VENCE} - ${HOY}) AS dias_para_vencer
@@ -118,6 +123,11 @@ export async function listCuentasPorPagar(
           FROM ${tPd} d JOIN ${tPp} p ON p.id = d.pago_id
          WHERE d.compra_id = c.id AND d.activo AND p.estado = 'activo'
       ) pg ON true
+      LEFT JOIN LATERAL (
+        SELECT sum(a.monto) AS descuento
+          FROM ${tA} a JOIN ${tN} n ON n.id = a.nota_id
+         WHERE a.compra_id = c.id AND a.activo AND n.estado = 'activo'
+      ) nc ON true
      WHERE ${where.join(" AND ")}
      ORDER BY ${VENCE} ASC, c.numero_control ASC`;
 
