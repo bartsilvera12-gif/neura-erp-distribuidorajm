@@ -24,6 +24,7 @@ const COLOR: Record<string, string> = {
 export default function CreditosPendientesPage() {
   const [sector, setSector] = useState("");
   const [ver, setVer] = useState("pendientes");
+  const [estado, setEstado] = useState("");
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
   const [rows, setRows] = useState<CreditoRow[]>([]);
@@ -38,6 +39,7 @@ export default function CreditosPendientesPage() {
     try {
       const q = new URLSearchParams({ ver });
       if (sector) q.set("sector", sector);
+      if (estado) q.set("estado", estado);
       if (desde) q.set("desde", desde);
       if (hasta) q.set("hasta", hasta);
       const r = await apiFetch(`/api/reportes/creditos-pendientes?${q.toString()}`, { cache: "no-store" });
@@ -53,7 +55,7 @@ export default function CreditosPendientesPage() {
     } finally {
       setCargando(false);
     }
-  }, [sector, ver, desde, hasta]);
+  }, [sector, ver, desde, hasta, estado]);
   useEffect(() => {
     void cargar();
   }, [cargar]);
@@ -66,17 +68,22 @@ export default function CreditosPendientesPage() {
     const XLSX = await import("xlsx");
     const aoa: (string | number)[][] = [
       [`CRÉDITOS PENDIENTES POR COBRAR · ${nombreFiltro}`], [],
-      ["CLIENTE", "FACTURA", "FECHA", "VENCIMIENTO", "MONTO ORIGINAL", "COBRADO", "SALDO PENDIENTE", "DÍAS DE ATRASO", "ESTADO", "ORIGEN"],
-      ...rows.map((r) => [r.cliente, r.factura, fechaPy(r.fecha), fechaPy(r.vencimiento), r.monto, r.cobrado, r.saldo, r.dias_atraso, ETIQUETA[r.estado], r.sector_nombre]),
+      ["VENDEDOR / PUNTO", "CLIENTE", "FACTURA", "FECHA", "VENCIMIENTO", "MONTO ORIGINAL", "COBRADO", "SALDO PENDIENTE", "DÍAS DE ATRASO", "ESTADO"],
+      ...rows.map((r) => [r.punto ? `${r.sector_nombre} (${r.punto})` : r.sector_nombre, r.cliente, r.factura, fechaPy(r.fecha), fechaPy(r.vencimiento), r.monto, r.cobrado, r.saldo, r.dias_atraso, ETIQUETA[r.estado]]),
     ];
     if (resumen) {
       aoa.push([], ["RESUMEN"],
-        ["Total vendido a crédito", resumen.total_vendido], ["Total recuperado", resumen.total_recuperado],
+        ["Total vendido a crédito", resumen.total_vendido], ["Total cobrado", resumen.total_recuperado],
         ["Total pendiente por cobrar", resumen.total_pendiente], ["Total vencido", resumen.total_vencido],
-        ["Cantidad de facturas pendientes", resumen.facturas_pendientes]);
+        ["Cantidad de facturas pendientes", resumen.facturas_pendientes],
+        ["Cobrado en el período de facturas anteriores", resumen.cobrado_facturas_anteriores]);
+      aoa.push([], ["RESUMEN POR VENDEDOR"],
+        ["Vendedor", "Vendido a crédito", "Cobrado", "Pendiente", "Vencido", "Facturas pendientes", "Clientes con mayor deuda"],
+        ...resumen.por_vendedor.map((p) => [p.sector_nombre, p.total_vendido, p.total_cobrado, p.total_pendiente, p.total_vencido, p.facturas_pendientes,
+          p.clientes_mayor_deuda.map((c) => `${c.cliente} (${gs(c.saldo)})`).join("; ")]));
     }
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws["!cols"] = [{ wch: 32 }, { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 10 }, { wch: 12 }, { wch: 28 }];
+    ws["!cols"] = [{ wch: 28 }, { wch: 32 }, { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 10 }, { wch: 12 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Créditos pendientes");
     XLSX.writeFile(wb, `creditos-pendientes-${new Date().toISOString().slice(0, 10)}.xlsx`);
@@ -131,6 +138,15 @@ export default function CreditosPendientesPage() {
             <option value="todas">Historial (incluye cobradas)</option>
           </select>
         </label>
+        <label className="text-xs font-semibold text-slate-500">Estado
+          <select value={estado} onChange={(e) => setEstado(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm">
+            <option value="">Todos los estados</option>
+            <option value="pendiente">Pendiente</option>
+            <option value="parcial">Parcialmente cobrado</option>
+            <option value="cobrada">Pagado</option>
+            <option value="vencida">Vencido</option>
+          </select>
+        </label>
         <label className="text-xs font-semibold text-slate-500">Facturadas desde
           <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm" />
         </label>
@@ -152,10 +168,55 @@ export default function CreditosPendientesPage() {
         </div>
       )}
 
+      {resumen && resumen.cobrado_facturas_anteriores > 0 && (
+        <p className="text-xs text-slate-500">
+          Cobranzas recibidas en el período sobre facturas emitidas antes: <b>₲ {gs(resumen.cobrado_facturas_anteriores)}</b> (ya incluidas en el total cobrado de esas facturas, no son ventas del período).
+        </p>
+      )}
+
+      {resumen && resumen.por_vendedor.length > 0 && (
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <p className="px-3 pt-3 text-sm font-semibold text-slate-700">Resumen por vendedor</p>
+          <table className="w-full min-w-[700px] text-xs">
+            <thead className="border-b bg-slate-50 uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-2 py-2 text-left">Vendedor</th>
+                <th className="px-2 py-2 text-right">Vendido a crédito</th>
+                <th className="px-2 py-2 text-right">Cobrado</th>
+                <th className="px-2 py-2 text-right">Pendiente</th>
+                <th className="px-2 py-2 text-right">Vencido</th>
+                <th className="px-2 py-2 text-right">Fact. pendientes</th>
+                <th className="px-2 py-2 text-left">Clientes con mayor deuda</th>
+              </tr>
+            </thead>
+            <tbody>
+              {resumen.por_vendedor.map((p) => (
+                <tr key={p.sector} className="border-b last:border-0">
+                  <td className="px-2 py-1.5 font-medium">{p.sector_nombre}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{gs(p.total_vendido)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{gs(p.total_cobrado)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{gs(p.total_pendiente)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{gs(p.total_vencido)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{p.facturas_pendientes}</td>
+                  <td className="px-2 py-1.5">{p.clientes_mayor_deuda.map((c) => `${c.cliente} (${gs(c.saldo)})`).join(" · ") || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {resumen && resumen.clientes_mayor_deuda.length > 0 && (
+        <p className="text-xs text-slate-600">
+          <b>Clientes con mayor deuda:</b> {resumen.clientes_mayor_deuda.map((c) => `${c.cliente} (₲ ${gs(c.saldo)})`).join(" · ")}
+        </p>
+      )}
+
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
         <table className="w-full min-w-[900px] text-xs">
           <thead className="border-b bg-slate-50 uppercase tracking-wide text-slate-500">
             <tr>
+              <th className="px-2 py-2 text-left">Vendedor / punto</th>
               <th className="px-2 py-2 text-left">Cliente</th>
               <th className="px-2 py-2 text-left">Factura</th>
               <th className="px-2 py-2 text-left">Fecha</th>
@@ -165,7 +226,6 @@ export default function CreditosPendientesPage() {
               <th className="px-2 py-2 text-right">Saldo pendiente</th>
               <th className="px-2 py-2 text-right">Días de atraso</th>
               <th className="px-2 py-2 text-center">Estado</th>
-              <th className="px-2 py-2 text-left">Origen</th>
             </tr>
           </thead>
           <tbody>
@@ -175,6 +235,7 @@ export default function CreditosPendientesPage() {
               <tr><td colSpan={10} className="px-2 py-8 text-center text-slate-400">No hay créditos pendientes con estos filtros.</td></tr>
             ) : rows.map((r) => (
               <tr key={r.venta_id} className="border-b last:border-0 hover:bg-slate-50/60">
+                <td className="px-2 py-1.5">{r.sector_nombre}{r.punto ? ` · ${r.punto}` : ""}</td>
                 <td className="px-2 py-1.5">{r.cliente}</td>
                 <td className="px-2 py-1.5 font-mono">{r.factura}</td>
                 <td className="px-2 py-1.5">{fechaPy(r.fecha)}</td>
@@ -186,7 +247,6 @@ export default function CreditosPendientesPage() {
                 <td className="px-2 py-1.5 text-center">
                   <span className={`rounded px-1.5 py-0.5 font-medium ${COLOR[r.estado]}`}>{ETIQUETA[r.estado]}</span>
                 </td>
-                <td className="px-2 py-1.5">{r.sector_nombre}</td>
               </tr>
             ))}
           </tbody>

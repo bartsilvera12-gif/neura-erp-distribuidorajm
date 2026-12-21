@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
       pool,
       schema,
       empresaId,
-      { sector: sp.get("sector") ?? "", ver: sp.get("ver") ?? "pendientes", desde: sp.get("desde") ?? "", hasta: sp.get("hasta") ?? "" },
+      { sector: sp.get("sector") ?? "", ver: sp.get("ver") ?? "pendientes", desde: sp.get("desde") ?? "", hasta: sp.get("hasta") ?? "", estado: sp.get("estado") ?? "" },
       alcance.todas ? null : alcance.puntos
     );
     return NextResponse.json(successResponse({ ...data, alcance: alcance.todas ? "todas" : "propias" }));
