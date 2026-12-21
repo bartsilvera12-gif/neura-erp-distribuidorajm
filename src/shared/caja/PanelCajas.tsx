@@ -103,6 +103,35 @@ export default function PanelCajas({ desde, hasta, onCambio }: { desde: string; 
         </button>
       </div>
 
+      <section className="mb-4 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" style={{ breakInside: "avoid" }}>
+        <h3 className="mb-2 text-sm font-semibold text-slate-700">Detalle por salón y repartidor</h3>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
+              <th className="py-1 pr-3">Salón / repartidor</th>
+              <th className="py-1 pr-3 text-right">Saldo inicial</th>
+              <th className="py-1 pr-3 text-right">Ventas en efectivo</th>
+              <th className="py-1 pr-3 text-right">Cobranzas en efectivo</th>
+              <th className="py-1 pr-3 text-right">Transferencias</th>
+              <th className="py-1 text-right">Cheques</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.grupos.map((x) => (
+              <tr key={x.key} className="border-b border-slate-100 text-slate-600">
+                <td className="py-1 pr-3 font-medium text-slate-800">{x.titulo}</td>
+                <td className="py-1 pr-3 text-right tabular-nums">{gs(x.apertura.monto)}</td>
+                <td className="py-1 pr-3 text-right tabular-nums">{gs(x.ventas.efectivo)}</td>
+                <td className="py-1 pr-3 text-right tabular-nums">{gs(x.cobranzas.efectivo)}</td>
+                <td className="py-1 pr-3 text-right tabular-nums">{gs(x.ventas.transferencia + x.cobranzas.transferencia)}</td>
+                <td className="py-1 text-right tabular-nums">{gs(x.ventas.cheque + x.cobranzas.cheque)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-1 text-[11px] text-slate-400">Cada fila es independiente; transferencias y cheques no son efectivo del cajón.</p>
+      </section>
+
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Tarjeta titulo="Apertura de caja">
           <Fila label="Monto inicial" valor={gs(g.apertura.monto)} />

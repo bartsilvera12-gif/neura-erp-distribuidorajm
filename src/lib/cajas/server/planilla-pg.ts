@@ -137,10 +137,10 @@ export async function planillaArqueo(
       else if (m.medio === "cheque") cheques += monto;
       else if (m.medio !== "efectivo") otrosMedios += monto;
     } else if (m.tipo === "egreso" || m.tipo === "retiro") {
-      gastos.push({ nombre: m.concepto ?? (m.tipo === "retiro" ? "Retiro" : "Egreso"), factura: null, monto, medio: m.medio });
+      gastos.push({ nombre: m.concepto ?? (m.tipo === "retiro" ? "Retiro" : "Egreso"), factura: null, monto, medio: m.medio, tipo: m.tipo });
     } else if (m.tipo === "ajuste") {
       // El ajuste suma al cajón: en la planilla va restando de los gastos.
-      gastos.push({ nombre: `Ajuste: ${m.concepto ?? ""}`.trim(), factura: null, monto: -monto, medio: m.medio });
+      gastos.push({ nombre: `Ajuste: ${m.concepto ?? ""}`.trim(), factura: null, monto: -monto, medio: m.medio, tipo: "ajuste" });
     }
   }
 

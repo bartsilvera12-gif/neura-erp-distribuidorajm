@@ -14,6 +14,7 @@ import { useEmisor } from "@/shared/hooks/useEmisor";
 import { totalConteo } from "@/lib/cajas/conteo";
 import {
   totalesPlanilla,
+  resumenEfectivo,
   type DatosPlanilla,
   type PlanillaArqueo as Sistema,
   type PlanillaGuardada,
@@ -317,6 +318,11 @@ function Formulario({
       ) : null}
 
       <div className={`space-y-5 p-5 ${noImprimir}`}>
+        <CierreEfectivo
+          ef={resumenEfectivo(d, s, efectivo)}
+          titulo={s.camion ? `Camión ${s.camion}` : s.responsable ?? `Caja ${s.caja.numero_caja}`}
+        />
+
         {/* Totales de arriba */}
         <div className="grid gap-3 sm:grid-cols-3">
           <CampoMonto etiqueta="Total s/ factura contado" valor={d.contado} onCambio={(v) => cambiar({ contado: v })} disabled={soloLectura}
@@ -478,6 +484,63 @@ function Formulario({
             </button>
           )
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+function Fila({ t, v, nivel = 0, fuerte = false }: { t: string; v: number; nivel?: number; fuerte?: boolean }) {
+  return (
+    <div
+      className={`flex items-center justify-between gap-3 py-0.5 text-sm ${fuerte ? "border-t border-slate-200 pt-1 font-bold text-slate-900" : "text-slate-600"}`}
+      style={{ paddingLeft: nivel * 16 }}
+    >
+      <span>{t}</span>
+      <span className="tabular-nums">{gs(v)}</span>
+    </div>
+  );
+}
+
+function CierreEfectivo({ ef, titulo }: { ef: ReturnType<typeof resumenEfectivo>; titulo: string }) {
+  const dif = Math.round(ef.diferencia);
+  return (
+    <div className="rounded-xl border-2 border-slate-300 p-4" style={{ breakInside: "avoid" }}>
+      <p className="mb-2 text-base font-bold text-slate-900">Cierre de efectivo · {titulo}</p>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <Fila t="1. Saldo inicial de efectivo" v={ef.apertura} fuerte />
+          <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">2. Ingresos en efectivo</p>
+          <Fila t="Ventas al contado" v={ef.contado} nivel={1} />
+          <Fila t="Cobranzas de créditos" v={ef.cobranzas} nivel={1} />
+          <Fila t="Otros ingresos" v={ef.otrosIngresos} nivel={1} />
+          <Fila t="Total ingresos" v={ef.ingresos} fuerte />
+          <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">3. Egresos en efectivo</p>
+          <Fila t="Gastos" v={ef.gastos} nivel={1} />
+          <Fila t="Retiros" v={ef.retiros} nivel={1} />
+          <Fila t="Otros movimientos (ajustes)" v={ef.otrosMov} nivel={1} />
+          <Fila t="Total egresos" v={ef.egresos} fuerte />
+        </div>
+        <div>
+          <Fila t="4. Efectivo esperado al cierre" v={ef.esperado} fuerte />
+          <p className="text-[11px] text-slate-400">Saldo inicial + ingresos − egresos</p>
+          <Fila t="5. Efectivo realmente contado" v={ef.contadoFisico} fuerte />
+          <div
+            className={`mt-2 flex items-center justify-between rounded-lg px-3 py-2 text-sm font-bold ${
+              dif === 0 ? "bg-emerald-50 text-emerald-700" : dif < 0 ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"
+            }`}
+          >
+            <span>6. Diferencia: {dif === 0 ? "cuadra" : dif < 0 ? "faltante" : "sobrante"}</span>
+            <span className="tabular-nums">{gs(Math.abs(dif))}</span>
+          </div>
+          <div className="mt-4 rounded-lg border border-dashed border-slate-300 p-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              7. Fuera del cajón (no se suman al efectivo)
+            </p>
+            <Fila t="Transferencias" v={ef.transferencias} />
+            <Fila t="Cheques" v={ef.cheques} />
+            {ef.otrosMedios > 0 ? <Fila t="Tarjeta y otros medios" v={ef.otrosMedios} /> : null}
+          </div>
+        </div>
       </div>
     </div>
   );

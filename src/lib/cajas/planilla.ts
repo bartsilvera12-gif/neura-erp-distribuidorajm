@@ -8,6 +8,8 @@ export interface RenglonPlanilla {
   factura: string | null;
   monto: number;
   medio?: string;
+  /** Tipo de movimiento de caja del que sale (egreso, retiro, ajuste). */
+  tipo?: string;
 }
 
 /**
@@ -112,6 +114,51 @@ export interface PlanillaResumen {
 }
 
 const sumar = (l: RenglonPlanilla[]) => l.reduce((s, r) => s + (Number(r.monto) || 0), 0);
+
+const esEfectivo = (r: RenglonPlanilla) => !r.medio || r.medio === "efectivo";
+const sumarEfectivo = (l: RenglonPlanilla[]) => sumar(l.filter(esEfectivo));
+
+/**
+ * Cierre del efectivo físico del cajón, separado de transferencias y cheques.
+ * Usa los mismos datos de la planilla (nada se suma dos veces: las ventas a
+ * crédito cobradas van solo en «cobranzas» y las ventas de contado solo en
+ * «contado»). El esperado coincide con el efectivo esperado del sistema.
+ */
+export function resumenEfectivo(
+  d: DatosPlanilla,
+  sistema: Pick<PlanillaArqueo, "desglose" | "cobranzas" | "otros_medios">,
+  efectivoContado: number
+) {
+  const apertura = Number(d.apertura) || 0;
+  const cobranzas = sumarEfectivo(d.cobranzas);
+  const cobradoEfectivoSistema = sistema.desglose?.cobro_efectivo ?? 0;
+  const contado = Math.max(0, cobradoEfectivoSistema - sumarEfectivo(sistema.cobranzas ?? []));
+  const otrosIngresos = sumarEfectivo(d.otros_ingresos ?? []);
+  const ingresos = contado + cobranzas + otrosIngresos;
+  const egr = d.gastos.filter(esEfectivo);
+  const gastos = sumar(egr.filter((r) => r.tipo !== "retiro" && r.tipo !== "ajuste"));
+  const retiros = sumar(egr.filter((r) => r.tipo === "retiro"));
+  const otrosMov = sumar(egr.filter((r) => r.tipo === "ajuste"));
+  const egresos = gastos + retiros + otrosMov;
+  const esperado = apertura + ingresos - egresos;
+  return {
+    apertura,
+    contado,
+    cobranzas,
+    otrosIngresos,
+    ingresos,
+    gastos,
+    retiros,
+    otrosMov,
+    egresos,
+    esperado,
+    contadoFisico: efectivoContado,
+    diferencia: efectivoContado - esperado,
+    transferencias: sumar(d.transferencias),
+    cheques: Number(d.cheques) || 0,
+    otrosMedios: sistema.otros_medios ?? 0,
+  };
+}
 
 /**
  * Las cuentas de la planilla, como en el papel:
