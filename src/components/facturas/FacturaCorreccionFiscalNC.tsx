@@ -331,7 +331,8 @@ export function FacturaCorreccionFiscalNC({
     ncRechazoMasReciente && nextNcSifenPasoReal(ncRechazoMasReciente, sifenPasoOpts);
 
   /** Solo si hay NC en juego o el gate permite crear una (evita ruido por solo pre-vuelo/timbrado). */
-  const correccionOperativa = items.length > 0 || puedeCrear;
+  const mostrarBotonGenerar = !puedeCancelarDe && deAprobado && estado !== "Anulado";
+  const correccionOperativa = items.length > 0 || puedeCrear || mostrarBotonGenerar;
 
   if (loading) {
     return null;
@@ -398,20 +399,24 @@ export function FacturaCorreccionFiscalNC({
         </div>
       )}
 
-      {!puedeCancelarDe && deAprobado && estado !== "Anulado" && puedeCrear ? (
+      {mostrarBotonGenerar ? (
         <div className="space-y-2">
           <button
             type="button"
+            disabled={!puedeCrear}
             onClick={() => {
               setMotivo("");
               setObs("");
               setFlash(null);
               setModalOpen(true);
             }}
-            className="px-4 py-2.5 text-xs font-semibold rounded-lg bg-amber-600 text-white hover:bg-amber-700 shadow-sm"
+            className="px-4 py-2.5 text-xs font-semibold rounded-lg bg-amber-600 text-white hover:bg-amber-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Emitir nota de crédito
+            Generar Nota de Crédito
           </button>
+          {!puedeCrear && bloqueo ? (
+            <p className="text-xs text-amber-900 leading-snug">{bloqueo}</p>
+          ) : null}
         </div>
       ) : null}
 
