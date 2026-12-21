@@ -21,6 +21,14 @@ const REPORTES: ReporteCard[] = [
     href: "/reportes/control-diario",
   },
   {
+    title: "Resumen de ventas",
+    subtitle: "Mensual, semestral y panorama",
+    description:
+      "Como la hoja RESUMEN del Excel: ventas por día, usuario y sector, total y acumulado, promedio, día de mayor y menor venta, comparación entre meses y semestres, con gráficos. Sin anuladas ni cobranzas. Exportable a Excel y PDF.",
+    icon: Sheet,
+    href: "/reportes/resumen-ventas",
+  },
+  {
     title: "Conciliación de caja",
     subtitle: "Egresos, cortes y rendiciones",
     description:

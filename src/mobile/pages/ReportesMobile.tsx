@@ -31,6 +31,13 @@ export default function ReportesMobile() {
           subtitle="KPIs comerciales, top clientes y categorías"
         />
         <ReporteItem
+          href="/reportes/resumen-ventas"
+          icon={Sheet}
+          tone="bg-sky-100 text-sky-700"
+          title="Resumen de ventas"
+          subtitle="Mensual, semestral y panorama por usuario y sector"
+        />
+        <ReporteItem
           href="/reportes/ventas-salon"
           icon={FileText}
           tone="bg-sky-100 text-sky-700"
