@@ -248,6 +248,41 @@ export async function GET(request: NextRequest) {
       a.cobranzas.total += n(r.total);
     }
 
+    // Movimientos sueltos de caja (no son cobros de ventas): cortes, ingresos
+    // extraordinarios y gastos/retiros, con su hora y concepto.
+    type Suelto = { id: string; clase: "corte" | "extra" | "gasto"; concepto: string; medio: string; monto: number; hora: string };
+    const sueltos = new Map<string, Suelto[]>();
+    if (ids.length > 0) {
+      const sQ = await queryWithRetry<{
+        id: string; caja_id: string; tipo: string; categoria: string | null; concepto: string | null;
+        medio: string; monto: string; hora: string;
+      }>(
+        pool,
+        `SELECT m.id::text AS id, m.caja_id::text AS caja_id, m.tipo, m.categoria, m.concepto,
+                lower(btrim(COALESCE(m.medio_pago,''))) AS medio, m.monto::text AS monto, to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS hora
+           FROM ${tM} m
+          WHERE m.empresa_id = $1::uuid AND m.caja_id = ANY($2::uuid[]) AND m.anulado_at IS NULL
+            AND m.venta_id IS NULL
+            AND m.tipo IN ('ingreso','egreso','retiro')
+            AND (m.created_at AT TIME ZONE $3)::date BETWEEN $4::date AND $5::date
+            AND m.id NOT IN (SELECT caja_movimiento_id FROM ${quoteSchemaTable(schema, "cobros_clientes")} WHERE caja_movimiento_id IS NOT NULL)
+          ORDER BY m.created_at`,
+        [empresaId, ids, TZ, desde, hasta]
+      );
+      for (const r of sQ.rows) {
+        const g = grupoDeCaja.get(r.caja_id);
+        if (!g) continue;
+        const clase: Suelto["clase"] = r.tipo === "ingreso" ? "extra" : r.categoria === "corte" ? "corte" : "gasto";
+        const lista = sueltos.get(g.key) ?? [];
+        lista.push({
+          id: r.id, clase,
+          concepto: r.concepto?.trim() || (clase === "extra" ? "Ingreso" : clase === "corte" ? "Corte" : r.tipo === "retiro" ? "Retiro" : "Gasto"),
+          medio: r.medio, monto: n(r.monto), hora: r.hora,
+        });
+        sueltos.set(g.key, lista);
+      }
+    }
+
     // Créditos pendientes de las ventas de cada grupo (a hoy, sin límite de fecha).
     const crQ = await queryWithRetry<{ abierta_por: string | null; cliente: string; saldo: string; facturas: string }>(
       pool,
@@ -290,6 +325,7 @@ export async function GET(request: NextRequest) {
           monto_apertura: n(c.monto_apertura),
         })),
         ventas: a.ventas,
+        movimientos: sueltos.get(g.key) ?? [],
         cobranzas: a.cobranzas,
         facturacion: a.facturacion,
         productos: [...a.productos.values()].sort((x, y) => y.monto - x.monto).slice(0, 10),

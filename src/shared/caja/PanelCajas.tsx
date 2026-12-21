@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { Printer } from "lucide-react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import PlanillaArqueo from "@/shared/caja/PlanillaArqueo";
+import ReporteDiarioSalon, { type MovSuelto } from "@/shared/caja/ReporteDiarioSalon";
 import { horaCorta, TEAL } from "@/shared/caja/arqueo-ui";
 
 type Grupo = {
@@ -16,6 +17,7 @@ type Grupo = {
   ventas: { cantidad: number; total: number; contado: number; credito: number; efectivo: number; transferencia: number; cheque: number; otros: number };
   cobranzas: { efectivo: number; transferencia: number; cheque: number; otros: number; total: number };
   facturacion: { cantidad: number; total: number };
+  movimientos: MovSuelto[];
   productos: { nombre: string; cantidad: number; monto: number }[];
   creditos: { total: number; clientes: { cliente: string; saldo: number; facturas: number }[] };
 };
@@ -102,6 +104,16 @@ export default function PanelCajas({ desde, hasta, onCambio }: { desde: string; 
           Imprimir rendición
         </button>
       </div>
+
+      {g.key === "salon" ? (
+        <div className="mb-6">
+          <ReporteDiarioSalon
+            grupos={data.grupos.filter((x) => x.key === "salon" || x.key === "admin")}
+            desde={data.desde}
+            hasta={data.hasta}
+          />
+        </div>
+      ) : null}
 
       <section className="mb-4 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" style={{ breakInside: "avoid" }}>
         <h3 className="mb-2 text-sm font-semibold text-slate-700">Detalle por salón y repartidor</h3>
