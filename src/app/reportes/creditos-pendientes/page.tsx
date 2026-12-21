@@ -45,9 +45,10 @@ export default function CreditosPendientesPage() {
       const r = await apiFetch(`/api/reportes/creditos-pendientes?${q.toString()}`, { cache: "no-store" });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j?.success) throw new Error(j?.error ?? `Error ${r.status}`);
-      setRows(j.data.rows as CreditoRow[]);
-      setResumen(j.data.resumen as CreditosResumen);
-      setOpciones(j.data.opciones as CreditosOpciones);
+      setRows((j.data?.rows ?? []) as CreditoRow[]);
+      const rs = (j.data?.resumen ?? null) as CreditosResumen | null;
+      setResumen(rs ? { ...rs, por_vendedor: rs.por_vendedor ?? [], clientes_mayor_deuda: rs.clientes_mayor_deuda ?? [] } : null);
+      setOpciones({ camiones: j.data?.opciones?.camiones ?? [] });
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo cargar el reporte.");
       setRows([]);
