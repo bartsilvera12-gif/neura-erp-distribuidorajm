@@ -149,6 +149,14 @@ const REPORTES: ReporteCard[] = [
     href: "/reportes/cuentas-por-pagar",
   },
   {
+    title: "Créditos pendientes por cobrar",
+    subtitle: "Finanzas",
+    description:
+      "Facturas a crédito pendientes por camión, salón o administración: cliente, factura, vencimiento, cobrado, saldo y días de atraso, con totales automáticos. Imprimible (PDF) y exportable a Excel.",
+    icon: HandCoins,
+    href: "/reportes/creditos-pendientes",
+  },
+  {
     title: "Estado de cuenta empresa",
     subtitle: "Finanzas",
     description:
