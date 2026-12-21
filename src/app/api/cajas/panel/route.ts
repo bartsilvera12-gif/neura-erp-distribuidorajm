@@ -272,7 +272,7 @@ export async function GET(request: NextRequest) {
       for (const r of sQ.rows) {
         const g = grupoDeCaja.get(r.caja_id);
         if (!g) continue;
-        const clase: Suelto["clase"] = r.tipo === "ingreso" ? "extra" : r.categoria === "corte" ? "corte" : "gasto";
+        const clase: Suelto["clase"] = r.tipo === "ingreso" ? "extra" : r.tipo === "retiro" || r.categoria === "corte" ? "corte" : "gasto";
         const lista = sueltos.get(g.key) ?? [];
         lista.push({
           id: r.id, clase,

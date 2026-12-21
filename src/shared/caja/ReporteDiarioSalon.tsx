@@ -150,16 +150,16 @@ export default function ReporteDiarioSalon({ grupos, desde, hasta }: { grupos: G
           <Fila t="Total de ingresos extraordinarios" v={totExtras} fuerte />
         </Seccion>
 
-        <Seccion titulo="5. Gastos y retiros de caja">
-          <Detalle filas={gastos} vacio="Sin gastos ni retiros." col="Motivo" />
-          <Fila t="Total de gastos y retiros" v={totGastos} fuerte />
+        <Seccion titulo="5. Gastos de caja">
+          <Detalle filas={gastos} vacio="Sin gastos." col="Motivo" />
+          <Fila t="Total de gastos" v={totGastos} fuerte />
         </Seccion>
 
         <Seccion titulo="6. Efectivo que debe rendirse">
           <Fila t="Ventas en efectivo" v={ventasEf} />
           <Fila t="+ Cobranzas en efectivo" v={cobEf} />
           <Fila t="+ Ingresos extraordinarios en efectivo" v={totExtras} />
-          <Fila t="− Gastos y retiros en efectivo" v={totGastos} />
+          <Fila t="− Gastos en efectivo" v={totGastos} />
           <Fila t="Efectivo que debe rendirse" v={debe} fuerte />
         </Seccion>
 
