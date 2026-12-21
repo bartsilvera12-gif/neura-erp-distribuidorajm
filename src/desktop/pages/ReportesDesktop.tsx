@@ -13,6 +13,14 @@ type ReporteCard = {
 
 const REPORTES: ReporteCard[] = [
   {
+    title: "Control diario",
+    subtitle: "Ventas, cobranzas y rendición",
+    description:
+      "El control del día como la planilla de Excel: por usuario (salón, administración y repartidores) ventas en efectivo, transferencia y crédito, cobranzas, descuentos, gastos, cortes, total vendido, efectivo a rendir, entregado y diferencia. Filtro por fecha, usuario y sector. Imprimible (PDF) y exportable a Excel.",
+    icon: Sheet,
+    href: "/reportes/control-diario",
+  },
+  {
     title: "Conciliación de caja",
     subtitle: "Egresos, cortes y rendiciones",
     description:

@@ -73,6 +73,13 @@ export default function ReportesMobile() {
           subtitle="Como la planilla: por semana y por día"
         />
         <ReporteItem
+          href="/reportes/control-diario"
+          icon={Sheet}
+          tone="bg-orange-100 text-orange-700"
+          title="Control diario"
+          subtitle="Ventas, cobranzas y rendición del día"
+        />
+        <ReporteItem
           href="/reportes/arqueo-mensual"
           icon={Sheet}
           tone="bg-orange-100 text-orange-700"
