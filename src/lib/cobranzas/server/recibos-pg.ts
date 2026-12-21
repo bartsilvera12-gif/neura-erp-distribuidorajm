@@ -29,6 +29,10 @@ export type Recibo = {
   aplicado: number;
   cliente_id: string | null;
   referencia: string | null;
+  /** Fecha de emisión de la factura (cobro de una sola venta). */
+  venta_fecha: string | null;
+  /** Multicobro: facturas del recibo con su fecha, importe aplicado y saldo. */
+  detalle: { numero: string; fecha: string | null; monto: number; saldo: number }[] | null;
 };
 
 export class ReciboError extends Error {
@@ -206,6 +210,7 @@ export async function listarRecibos(
                     OR COALESCE(r.cliente_ruc, '') LIKE $4${Number.isFinite(n) && n > 0 ? ` OR r.numero = ${Math.trunc(n)}` : ""})`;
   }
   const dep = await hayDepositos(pool, schema);
+  const det = !!(await pool.query<{ t: string | null }>(`SELECT to_regclass($1)::text AS t`, [`${schema}.recibos_cobro_detalle`])).rows[0]?.t;
   // Depósitos con saldo: de cualquier fecha (un anticipo viejo sigue vigente).
   const periodo =
     f.conSaldo && dep
@@ -215,6 +220,12 @@ export async function listarRecibos(
     `SELECT r.id, r.numero, r.fecha::text AS fecha, r.cliente_nombre, r.cliente_ruc, r.monto::float AS monto,
             r.medio_pago, r.concepto, r.venta_numero, r.saldo_restante::float AS saldo_restante, r.usuario_nombre,
             r.cliente_id,
+            (SELECT v.fecha::text FROM ${quoteSchemaTable(schema, "ventas")} v WHERE v.id = r.venta_id) AS venta_fecha,
+            ${det ? `(SELECT jsonb_agg(jsonb_build_object('numero', d.venta_numero, 'fecha', v.fecha, 'monto', d.monto::float,
+                       'saldo', COALESCE(d.saldo_restante, 0)::float) ORDER BY d.created_at)
+                FROM ${quoteSchemaTable(schema, "recibos_cobro_detalle")} d
+                LEFT JOIN ${quoteSchemaTable(schema, "ventas")} v ON v.id = d.venta_id
+               WHERE d.recibo_id = r.id)` : "NULL::jsonb"} AS detalle,
             (m.anulado_at IS NOT NULL ${dep ? "OR r.anulado" : ""}) AS anulado,
             ${dep ? "r.tipo, r.aplicado::float AS aplicado, r.referencia" : "'cobro' AS tipo, 0::float AS aplicado, NULL::text AS referencia"}
        FROM ${quoteSchemaTable(schema, "recibos_cobro")} r

@@ -36,7 +36,9 @@ export interface DatosReciboCobro {
   /** Teléfono del cliente para enviar por WhatsApp (sin + ni espacios). */
   telefono?: string | null;
   /** Multicobro: facturas abonadas con este recibo. */
-  detalle?: { numero: string; monto: number; saldo: number }[];
+  detalle?: { numero: string; monto: number; saldo: number; fecha?: string | null }[];
+  /** Fecha de emisión de la factura (cobro de una sola venta). */
+  fechaFactura?: string | null;
 }
 
 type ItemDeVenta = { producto: string; cantidad: number; empaque: string | null };
@@ -112,7 +114,9 @@ export default function ReciboCobro({
         concepto: conceptoTexto,
         medioPago: medioLabel(datos.medioPago),
         saldo: datos.saldo,
-        detalle: datos.detalle,
+        detalle: datos.detalle?.map((d) => ({ ...d, fecha: d.fecha ? fechaCorta(d.fecha) : null })),
+        fechaFactura: datos.fechaFactura ? fechaCorta(datos.fechaFactura) : null,
+        facturaNumero: datos.detalle?.length ? null : datos.ventaNumero || null,
         items: (items ?? []).map(lineaItem),
       });
       const blob = new Blob([bytes as BlobPart], { type: "application/pdf" });
@@ -239,11 +243,18 @@ export default function ReciboCobro({
                 <ul className="mt-1 space-y-0.5 text-[9pt] leading-tight">
                   {datos.detalle.map((d, n) => (
                     <li key={n}>
-                      - {d.numero}: Gs. {miles(d.monto)}
+                      - {d.numero}
+                      {d.fecha ? ` (${fechaCorta(d.fecha)})` : ""}: Gs. {miles(d.monto)}
                       {d.saldo > 0.5 ? ` (saldo Gs. ${miles(d.saldo)})` : " (cancelada)"}
                     </li>
                   ))}
                 </ul>
+              ) : null}
+              {!datos.detalle?.length && datos.ventaNumero ? (
+                <p className="mt-1 text-[9pt] leading-tight">
+                  Factura N° {datos.ventaNumero}
+                  {datos.fechaFactura ? ` · Emitida: ${fechaCorta(datos.fechaFactura)}` : ""}
+                </p>
               ) : null}
               {items && items.length > 0 ? (
                 <ul className="mt-1 space-y-0.5 text-[9pt] leading-tight">
@@ -253,6 +264,12 @@ export default function ReciboCobro({
                 </ul>
               ) : null}
             </div>
+            {datos.saldo != null && !datos.detalle?.length && !datos.concepto?.startsWith("Depósito") ? (
+              <div className="flex items-baseline gap-2">
+                <p className="text-[9pt] font-extrabold uppercase">Saldo pendiente:</p>
+                <p>{datos.saldo > 0.5 ? `Gs. ${miles(datos.saldo)}` : "Sin saldo"}</p>
+              </div>
+            ) : null}
             <div className="flex items-baseline gap-2">
               <p className="text-[9pt] font-extrabold uppercase">Forma de pago:</p>
               <p className="uppercase">{medioLabel(datos.medioPago)}</p>

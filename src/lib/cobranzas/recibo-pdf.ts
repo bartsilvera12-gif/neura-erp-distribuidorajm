@@ -11,7 +11,9 @@ export interface ReciboPdfDatos {
   concepto: string;
   medioPago: string;
   saldo: number | null;
-  detalle?: { numero: string; monto: number; saldo: number }[];
+  detalle?: { numero: string; monto: number; saldo: number; fecha?: string | null }[];
+  fechaFactura?: string | null;
+  facturaNumero?: string | null;
   items?: string[];
 }
 
@@ -118,11 +120,16 @@ export async function generarReciboPdf(d: ReciboPdfDatos): Promise<Uint8Array> {
     for (const f of d.detalle) {
       nuevaPaginaSiHaceFalta(18);
       y -= 14;
-      texto(f.numero, M, 10);
+      texto(f.fecha ? `${f.numero}  (${f.fecha})` : f.numero, M, 10);
       derecha(f.saldo > 0.5 ? gs(f.saldo) : "Cancelada", 10);
       derecha(gs(f.monto), 10, font, W - M - 120);
     }
     y -= 4;
+  }
+
+  if (d.facturaNumero && !(d.detalle && d.detalle.length > 0)) {
+    etiqueta("Factura");
+    parrafo(`N° ${d.facturaNumero}${d.fechaFactura ? ` - Emitida: ${d.fechaFactura}` : ""}`, 10);
   }
 
   if (d.items && d.items.length > 0) {

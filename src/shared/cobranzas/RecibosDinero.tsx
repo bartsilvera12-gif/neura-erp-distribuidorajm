@@ -32,6 +32,8 @@ type Recibo = {
   aplicado: number;
   cliente_id: string | null;
   referencia: string | null;
+  venta_fecha?: string | null;
+  detalle?: { numero: string; fecha: string | null; monto: number; saldo: number }[] | null;
 };
 
 type Filtro = "todos" | "cobro" | "deposito" | "con-saldo";
@@ -66,6 +68,8 @@ function datosImpresion(r: Recibo): DatosReciboCobro {
     cliente: r.cliente_nombre,
     clienteRuc: r.cliente_ruc,
     ventaNumero: r.venta_numero ?? "",
+    fechaFactura: r.venta_fecha ?? null,
+    detalle: r.detalle && r.detalle.length > 0 ? r.detalle : undefined,
     monto: r.monto,
     saldo: r.saldo_restante,
     medioPago: r.medio_pago ?? "efectivo",
