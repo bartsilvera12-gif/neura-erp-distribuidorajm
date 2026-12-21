@@ -266,7 +266,32 @@ export async function validarXmlFirmadoFacturaOrigenParaNc(
   const partes: string[] = [];
   if (ntXml !== ntCfg) partes.push(`timbrado (factura/XML ${ntXml} vs configuración ${ntCfg})`);
   if (estXml !== estCfg) partes.push(`establecimiento (factura/XML ${estXml} vs configuración ${estCfg})`);
-  if (peXml !== peCfg) partes.push(`punto de expedición (factura/XML ${peXml} vs configuración ${peCfg})`);
+  if (peXml !== peCfg) {
+    // El punto puede ser el propio de la factura (camión / administrador) o uno de puntos_expedicion_admin.
+    let puntoPropioValido = false;
+    const { data: facPto } = await supabase
+      .from("facturas")
+      .select("punto_expedicion")
+      .eq("id", fe.factura_id)
+      .eq("empresa_id", empresaId)
+      .maybeSingle();
+    const peFactura = normalizarCodigoTres(
+      String((facPto as { punto_expedicion?: string | null } | null)?.punto_expedicion ?? "")
+    );
+    if (peFactura && peFactura === peXml) puntoPropioValido = true;
+    if (!puntoPropioValido) {
+      const { data: ptosAdmin } = await supabase
+        .from("puntos_expedicion_admin")
+        .select("punto")
+        .eq("empresa_id", empresaId);
+      puntoPropioValido = (ptosAdmin ?? []).some(
+        (r) => normalizarCodigoTres(String((r as { punto?: string }).punto ?? "")) === peXml
+      );
+    }
+    if (!puntoPropioValido) {
+      partes.push(`punto de expedición (factura/XML ${peXml} vs configuración ${peCfg})`);
+    }
+  }
   if (partes.length > 0) {
     return {
       ok: false,
