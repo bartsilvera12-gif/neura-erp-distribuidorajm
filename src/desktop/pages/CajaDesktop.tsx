@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   FileText,
   MessageCircle,
+  Printer,
   ScanBarcode,
   Search,
   Share2,
@@ -882,7 +883,9 @@ function Comprobante({ caja, imprimir }: { caja: CajaVenta; imprimir: boolean })
   const mostrarFactura =
     verFactura ?? (imprimir && comp.documento === "factura" && emision.estado === "inactivo");
   const objetivo = ticketInterno ? "ticket" : mostrarKude ? "kude" : mostrarFactura ? "factura" : null;
-  useImprimirAlAbrir(imprimir ? objetivo : null);
+  // "Imprimir" del resumen: abre el comprobante y lo manda a imprimir en esta misma pestaña.
+  const [pedirImprimir, setPedirImprimir] = useState(false);
+  useImprimirAlAbrir(imprimir || pedirImprimir ? objetivo : null);
 
   const cobro = etiquetaCobro(comp);
 
@@ -1032,6 +1035,21 @@ function Comprobante({ caja, imprimir }: { caja: CajaVenta; imprimir: boolean })
 
         <div className={`flex gap-2 ${conSifen ? "mt-2" : "mt-6"}`}>
           {/* Con SIFEN la factura es el KuDE de arriba: la hoja interna no se ofrece. */}
+          {conSifen && !(emision.facturaId && emision.kudeListo) ? null : (
+            <button
+              type="button"
+              onClick={() => {
+                setPedirImprimir(true);
+                if (conSifen) setVerKude(true);
+                else setVerFactura(true);
+              }}
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white"
+              style={{ backgroundColor: TEAL }}
+            >
+              <Printer className="h-4 w-4" />
+              Imprimir
+            </button>
+          )}
           {conSifen ? null : (
             <button
               type="button"
