@@ -4,6 +4,7 @@ import Link from "next/link";
 import ModalAnularVenta from "@/shared/ventas/ModalAnularVenta";
 import { estadoFactura } from "@/shared/ventas/ComprobanteVenta";
 import DetalleVenta from "@/shared/ventas/DetalleVenta";
+import ModalEditarPagoVenta from "@/shared/ventas/ModalEditarPagoVenta";
 import { useMemo, useState } from "react";
 import { Ban, Plus, Printer, Search, ShoppingCart, TrendingUp } from "lucide-react";
 import ReimprimirTicket from "@/shared/ventas/ReimprimirTicket";
@@ -28,6 +29,7 @@ export default function VentasMobile() {
   const { ventas, isLoading, error, mutate } = useVentas();
   const [anulando, setAnulando] = useState<Venta | null>(null);
   const [viendo, setViendo] = useState<Venta | null>(null);
+  const [editandoPago, setEditandoPago] = useState<Venta | null>(null);
   const [ticket, setTicket] = useState<Venta | null>(null);
   // El día de hoy y nada más: la jornada es lo que se mira, y una lista con las
   // ventas de todo el mes obliga a buscar la de recién entre cientos.
@@ -192,6 +194,21 @@ export default function VentasMobile() {
           onAnular={() => {
             setAnulando(viendo);
             setViendo(null);
+          }}
+          onEditarPago={() => {
+            setEditandoPago(viendo);
+            setViendo(null);
+          }}
+        />
+      ) : null}
+
+      {editandoPago ? (
+        <ModalEditarPagoVenta
+          venta={editandoPago}
+          onCerrar={() => setEditandoPago(null)}
+          onGuardado={() => {
+            setEditandoPago(null);
+            mutate();
           }}
         />
       ) : null}
