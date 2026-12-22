@@ -214,6 +214,17 @@ body {
     print-color-adjust: exact;
   }
 
+  /* Letras más oscuras en el papel: todo en negro puro y con un trazo fino
+     extra, sin cambiar tamaños ni la distribución. */
+  .factura-a4,
+  .factura-a4 *,
+  .ticket-termico,
+  .ticket-termico * {
+    color: #000 !important;
+    -webkit-text-stroke: 0.25px #000;
+    text-shadow: none !important;
+  }
+
   /*
    * Ticket térmico (80/58 mm): que la hoja se corte JUSTO al alto del ticket,
    * sin el hueco en blanco. El comprobante normal va `position: absolute` —bien
