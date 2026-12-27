@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTenantSupabaseFromAuth } from "@/lib/supabase/tenant-api";
+import { getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
 import { getChatPostgresPool, quoteSchemaTable } from "@/lib/supabase/chat-pg-pool";
 import { assertAllowedChatDataSchema } from "@/lib/supabase/chat-data-schema";
 import { queryWithRetry } from "@/lib/supabase/pg-retry";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
+import { alcanceVentas } from "@/lib/usuarios/server/alcance-ventas";
 import { cerrarCajasVencidas } from "@/lib/cajas/server/cierre-automatico";
 
 const TZ = "America/Asuncion";
@@ -31,7 +32,7 @@ type Grupo = {
  */
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await getTenantSupabaseFromAuth(request);
+    const ctx = await getTenantSupabaseFromAuthWithRol(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
     const empresaId = ctx.auth.empresa_id;
     const schema = assertAllowedChatDataSchema(await fetchDataSchemaForEmpresaId(empresaId));
@@ -59,6 +60,10 @@ export async function GET(request: NextRequest) {
     const tM = quoteSchemaTable(schema, "caja_movimientos");
     const tV = quoteSchemaTable(schema, "ventas");
 
+    // Quien no es administrador ve solo su grupo, con sus propias cajas.
+    const alcance = await alcanceVentas(ctx.auth, schema);
+    const mios = alcance.todas ? null : alcance.usuarioIds;
+
     // Cajas del período (más las abiertas de días anteriores, que siguen en uso).
     const cajasQ = await queryWithRetry<{
       id: string;
@@ -77,8 +82,9 @@ export async function GET(request: NextRequest) {
         WHERE empresa_id = $1::uuid
           AND ( (fecha_apertura AT TIME ZONE $2)::date BETWEEN $3::date AND $4::date
                 OR (estado = 'abierta' AND (fecha_apertura AT TIME ZONE $2)::date <= $4::date) )
+          AND ($5::uuid[] IS NULL OR abierta_por = ANY($5::uuid[]))
         ORDER BY fecha_apertura`,
-      [empresaId, TZ, desde, hasta]
+      [empresaId, TZ, desde, hasta, mios]
     );
 
     // Dueños de cajas: a qué grupo pertenece cada uno.
@@ -293,8 +299,9 @@ export async function GET(request: NextRequest) {
          JOIN ${tC} c ON c.id = v.caja_id
          LEFT JOIN ${quoteSchemaTable(schema, "clientes")} cl ON cl.id = cpc.cliente_id
         WHERE cpc.empresa_id = $1::uuid AND cpc.saldo > 0 AND COALESCE(v.estado,'') <> 'anulada'
+          AND ($2::uuid[] IS NULL OR c.abierta_por = ANY($2::uuid[]))
         GROUP BY 1, 2`,
-      [empresaId]
+      [empresaId, mios]
     );
     for (const r of crQ.rows) {
       const a = acum.get(grupoDeUsuario(r.abierta_por).key)!;
@@ -304,7 +311,10 @@ export async function GET(request: NextRequest) {
       a.creditos.set(r.cliente, c);
     }
 
-    const respuesta = [...grupos.values()].map((g) => {
+    const visibles = mios
+      ? new Set(mios.filter((id) => usuarios.has(id)).map((id) => grupoDeUsuario(id).key))
+      : null;
+    const respuesta = [...grupos.values()].filter((g) => !visibles || visibles.has(g.key)).map((g) => {
       const a = acum.get(g.key)!;
       const suyas = cajasQ.rows.filter((c) => grupoDeCaja.get(c.id) === g);
       const abierta = suyas.find((c) => c.estado === "abierta");

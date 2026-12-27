@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTenantSupabaseFromAuth } from "@/lib/supabase/tenant-api";
+import { getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
 import { getUserAndEmpresa } from "@/lib/middleware/auth";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
 import { getChatPostgresPool, quoteSchemaTable } from "@/lib/supabase/chat-pg-pool";
@@ -8,6 +8,7 @@ import { queryWithRetry } from "@/lib/supabase/pg-retry";
 import { resolverUsuarioTenant } from "@/lib/usuarios/server/usuario-tenant";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
+import { esRolAdminEmpresaOGlobal } from "@/lib/auth/rol-empresa";
 import type { ConteoEfectivo } from "@/lib/cajas/conteo";
 import { cerrarCajasVencidas } from "@/lib/cajas/server/cierre-automatico";
 import { ventasPorProducto } from "@/lib/cajas/server/por-producto";
@@ -43,7 +44,7 @@ function etiquetaMedio(medio: string): string {
  */
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await getTenantSupabaseFromAuth(request);
+    const ctx = await getTenantSupabaseFromAuthWithRol(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
 
     const empresaId = ctx.auth.empresa_id;
@@ -82,8 +83,9 @@ export async function GET(request: NextRequest) {
 
     // Alcance. Por defecto se mira UNA caja: la propia. Ver la lista de todas
     // las del día es otra cosa —la mira el dueño, no el que está vendiendo— y
-    // se pide explícitamente.
-    const todas = request.nextUrl.searchParams.get("alcance") === "todas";
+    // se pide explícitamente. Solo el administrador: al resto se le muestran las suyas.
+    const todas =
+      request.nextUrl.searchParams.get("alcance") === "todas" && esRolAdminEmpresaOGlobal(ctx.auth.rol);
 
     // ¿La tabla guarda quién abrió la caja? Si la guarda, un vendedor ve las
     // suyas y no las de los demás. Las abiertas automáticamente al cobrar antes

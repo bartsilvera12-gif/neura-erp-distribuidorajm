@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
+import { esRolAdminEmpresaOGlobal } from "@/lib/auth/rol-empresa";
+import { SOLO_ADMIN_VENTAS } from "@/lib/usuarios/server/alcance-ventas";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
 import { getChatPostgresPool, quoteSchemaTable } from "@/lib/supabase/chat-pg-pool";
 import { assertAllowedChatDataSchema } from "@/lib/supabase/chat-data-schema";
@@ -21,6 +23,9 @@ export async function GET(request: NextRequest) {
   try {
     const ctx = await getTenantSupabaseFromAuthWithRol(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
+    if (!esRolAdminEmpresaOGlobal(ctx.auth.rol)) {
+      return NextResponse.json(errorResponse(SOLO_ADMIN_VENTAS), { status: 403 });
+    }
     const pool = getChatPostgresPool();
     if (!pool) return NextResponse.json(errorResponse("Sin conexión a la base."), { status: 503 });
     const sp = request.nextUrl.searchParams;

@@ -1,5 +1,6 @@
 import "server-only";
-import { getTenantSupabaseFromAuth } from "@/lib/supabase/tenant-api";
+import { getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
+import { esRolAdminEmpresaOGlobal } from "@/lib/auth/rol-empresa";
 import { nombreClienteDisplay } from "@/lib/clientes/display-name";
 
 export type DashboardMobileSummaryData = {
@@ -26,8 +27,9 @@ export type DashboardMobileSummaryData = {
 export async function fetchDashboardMobileSummary(
   request?: Request | null
 ): Promise<DashboardMobileSummaryData | null> {
-  const ctx = await getTenantSupabaseFromAuth(request ?? null);
-  if (!ctx) return null;
+  const ctx = await getTenantSupabaseFromAuthWithRol(request ?? null);
+  // Son totales de toda la empresa: solo para el administrador.
+  if (!ctx || !esRolAdminEmpresaOGlobal(ctx.auth.rol)) return null;
   const { auth, supabase } = ctx;
   const empresaId = auth.empresa_id;
 

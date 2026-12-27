@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTenantSupabaseFromAuth } from "@/lib/supabase/tenant-api";
+import { getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
 import { getChatPostgresPool, quoteSchemaTable } from "@/lib/supabase/chat-pg-pool";
 import { assertAllowedChatDataSchema } from "@/lib/supabase/chat-data-schema";
 import { queryWithRetry } from "@/lib/supabase/pg-retry";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
+import { alcanceVentas } from "@/lib/usuarios/server/alcance-ventas";
 import type { Venta, LineaVenta, TipoIvaVenta, PagoMixto, MedioMixto } from "@/lib/ventas/types";
 
 interface VentaRow {
@@ -71,7 +72,7 @@ function mapItems(rows: VentaItemRow[]): LineaVenta[] {
  */
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await getTenantSupabaseFromAuth(request);
+    const ctx = await getTenantSupabaseFromAuthWithRol(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
     const empresaId = ctx.auth.empresa_id;
     const schema = assertAllowedChatDataSchema(await fetchDataSchemaForEmpresaId(empresaId));
@@ -123,12 +124,20 @@ export async function GET(request: NextRequest) {
       params.push(hasta);
       filtroFecha += ` AND (fecha AT TIME ZONE 'America/Asuncion')::date <= $${params.length}::date`;
     }
+    // Salón y repartidores ven solo lo suyo; el administrador, todo.
+    const alcance = await alcanceVentas(ctx.auth, schema);
+    let filtroMias = "";
+    if (!alcance.todas) {
+      params.push(alcance.usuarioIds);
+      filtroMias = ` AND caja_id IN (SELECT k.id FROM ${quoteSchemaTable(schema, "cajas")} k
+                       WHERE k.empresa_id = $1::uuid AND k.abierta_por = ANY($${params.length}::uuid[]))`;
+    }
     const tope = desde || hasta ? 5000 : 500;
 
     const ventasQ = await queryWithRetry<VentaRow>(pool,
       `SELECT id, empresa_id, numero_control, moneda, tipo_cambio, subtotal, monto_iva,
               total, tipo_venta, plazo_dias, fecha, estado, ${extra}
-         FROM ${tV} WHERE empresa_id = $1::uuid${filtroFecha}
+         FROM ${tV} WHERE empresa_id = $1::uuid${filtroFecha}${filtroMias}
         ORDER BY fecha DESC LIMIT ${tope}`,
       params
     );

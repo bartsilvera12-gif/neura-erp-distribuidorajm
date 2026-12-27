@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTenantSupabaseFromAuth } from "@/lib/supabase/tenant-api";
+import { getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
 import { getChatPostgresPool, quoteSchemaTable } from "@/lib/supabase/chat-pg-pool";
 import { assertAllowedChatDataSchema } from "@/lib/supabase/chat-data-schema";
 import { queryWithRetry } from "@/lib/supabase/pg-retry";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
+import { esRolAdminEmpresaOGlobal } from "@/lib/auth/rol-empresa";
+import { SOLO_ADMIN_VENTAS } from "@/lib/usuarios/server/alcance-ventas";
 
 /**
  * GET /api/reportes/ranking-clientes
@@ -30,7 +32,7 @@ import { API_ERRORS } from "@/lib/api/errors";
  */
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await getTenantSupabaseFromAuth(request);
+    const ctx = await getTenantSupabaseFromAuthWithRol(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
 
     const empresaId = ctx.auth.empresa_id;
@@ -71,6 +73,9 @@ export async function GET(request: NextRequest) {
       : `NULL::text`;
 
     if (vista === "top") {
+      if (!esRolAdminEmpresaOGlobal(ctx.auth.rol)) {
+        return NextResponse.json(errorResponse(SOLO_ADMIN_VENTAS), { status: 403 });
+      }
       const desde = (sp.get("desde") ?? "").trim();
       const hasta = (sp.get("hasta") ?? "").trim();
       const cond: string[] = [];
