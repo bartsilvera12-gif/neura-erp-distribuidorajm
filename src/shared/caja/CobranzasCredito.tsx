@@ -650,6 +650,7 @@ function ModalMulticobro({
   const [numeroCheque, setNumeroCheque] = useState("");
   const [fechaEmision, setFechaEmision] = useState("");
   const [fechaCobro, setFechaCobro] = useState("");
+  const [fechaPago, setFechaPago] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recibo, setRecibo] = useState<DatosReciboCobro | null>(null);
@@ -680,7 +681,7 @@ function ModalMulticobro({
       numero_cheque: numeroCheque.trim() || null,
       fecha_emision: fechaEmision || null,
       fecha_cobro: fechaCobro || null,
-    });
+    }, fechaPago || null);
     setGuardando(false);
     if (!res.ok) {
       setError(res.error);
@@ -767,6 +768,18 @@ function ModalMulticobro({
             }}
             className="h-11 w-full rounded-lg border border-slate-200 px-3 text-lg font-bold tabular-nums outline-none focus:ring-2 focus:ring-[#4FAEB2]"
           />
+        </label>
+
+        <label className="mt-3 block">
+          <span className="mb-1 block text-xs font-medium text-slate-600">Fecha del pago</span>
+          <input
+            type="date"
+            value={fechaPago}
+            max={new Date().toLocaleDateString("en-CA", { timeZone: "America/Asuncion" })}
+            onChange={(e) => setFechaPago(e.target.value)}
+            className={inputCls}
+          />
+          <span className="mt-1 block text-[11px] text-slate-400">Vacío = hoy. Poné el día real en que pagó.</span>
         </label>
 
         {medio === "transferencia" ? (
@@ -889,6 +902,7 @@ function ModalCobro({
   const [numeroCheque, setNumeroCheque] = useState("");
   const [fechaEmision, setFechaEmision] = useState("");
   const [fechaCobro, setFechaCobro] = useState("");
+  const [fechaPago, setFechaPago] = useState("");
   // Datos del pago mixto (hasta 3 partes).
   const [mixEfectivo, setMixEfectivo] = useState("");
   const [mixTransferencia, setMixTransferencia] = useState("");
@@ -947,7 +961,7 @@ function ModalCobro({
         return;
       }
     }
-    const res = await cobrarVenta(venta.id, pagos);
+    const res = await cobrarVenta(venta.id, pagos, fechaPago || null);
     setGuardando(false);
     if (!res.ok) {
       setError(res.error);
@@ -1044,6 +1058,18 @@ function ModalCobro({
             </button>
           </label>
         ) : null}
+
+        <label className="mt-3 block">
+          <span className="mb-1 block text-xs font-medium text-slate-600">Fecha del pago</span>
+          <input
+            type="date"
+            value={fechaPago}
+            max={new Date().toLocaleDateString("en-CA", { timeZone: "America/Asuncion" })}
+            onChange={(e) => setFechaPago(e.target.value)}
+            className="h-11 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]"
+          />
+          <span className="mt-1 block text-[11px] text-slate-400">Vacío = hoy. Poné el día real en que pagó.</span>
+        </label>
 
         {medio === "transferencia" ? (
           <label className="mt-3 block">

@@ -42,6 +42,12 @@ export async function POST(request: NextRequest) {
     const numeroCheque = body.numero_cheque ? String(body.numero_cheque).trim() : null;
     const fEmision = body.fecha_emision && FECHA_RE.test(String(body.fecha_emision)) ? String(body.fecha_emision) : null;
     const fCobro = body.fecha_cobro && FECHA_RE.test(String(body.fecha_cobro)) ? String(body.fecha_cobro) : null;
+    const fechaPago = body.fecha_pago && FECHA_RE.test(String(body.fecha_pago)) ? String(body.fecha_pago) : null;
+    const hoyPy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Asuncion" }).format(new Date());
+    if (fechaPago && fechaPago > hoyPy) {
+      return NextResponse.json(errorResponse("La fecha del pago no puede ser futura."), { status: 400 });
+    }
+    const fechaPagoTs = fechaPago && fechaPago !== hoyPy ? `${fechaPago} 12:00:00` : null;
     if (medio === "cheque" && !numeroCheque) {
       return NextResponse.json(errorResponse("Cheque: falta el número."), { status: 400 });
     }
@@ -154,6 +160,7 @@ export async function POST(request: NextRequest) {
       if (tieneCol.has("numero_cheque") && numeroCheque) add("numero_cheque", numeroCheque);
       if (tieneCol.has("fecha_emision_cheque") && fEmision) add("fecha_emision_cheque", fEmision, "::date");
       if (tieneCol.has("fecha_cobro_cheque") && fCobro) add("fecha_cobro_cheque", fCobro, "::date");
+      if (fechaPagoTs) add("created_at", fechaPagoTs, "::timestamp AT TIME ZONE 'America/Asuncion'");
       const ins = await client.query<{ id: string; created_at: string }>(
         `INSERT INTO ${tM} (${cols.join(", ")}) VALUES (${ph.join(", ")}) RETURNING id, created_at`,
         vals

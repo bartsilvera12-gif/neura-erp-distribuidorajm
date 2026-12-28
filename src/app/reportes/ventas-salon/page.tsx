@@ -10,8 +10,8 @@ import { apiFetch } from "@/lib/api/fetch-with-supabase-session";
  * ni otras bocas. Filtros día / semana / mes / rango. Exporta a Excel y a PDF (imprimir).
  */
 
-type Dia = { dia: string; total: number; contado: number; credito: number; ventas: number };
-type Totales = { total: number; contado: number; credito: number; ventas: number };
+type Dia = { dia: string; total: number; contado: number; credito: number; ventas: number; cobrado: number };
+type Totales = { total: number; contado: number; credito: number; ventas: number; cobrado: number };
 type Modo = "dia" | "semana" | "mes" | "rango";
 
 const hoy = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Asuncion" }).format(new Date());
@@ -77,13 +77,13 @@ export default function VentasSalonPage() {
     const aoa: (string | number)[][] = [
       [`VENTAS DEL SALÓN ${boca} · ${desde} al ${hasta}`],
       [],
-      ["FECHA", "VENTAS", "CONTADO", "CRÉDITO", "TOTAL VENDIDO"],
-      ...dias.map((d) => [d.dia, d.ventas, Math.round(d.contado), Math.round(d.credito), Math.round(d.total)]),
+      ["FECHA", "VENTAS", "CONTADO", "CRÉDITO", "TOTAL VENDIDO", "COBRADO DE CRÉDITOS"],
+      ...dias.map((d) => [d.dia, d.ventas, Math.round(d.contado), Math.round(d.credito), Math.round(d.total), Math.round(d.cobrado)]),
       [],
-      ["TOTAL", tot.ventas, Math.round(tot.contado), Math.round(tot.credito), Math.round(tot.total)],
+      ["TOTAL", tot.ventas, Math.round(tot.contado), Math.round(tot.credito), Math.round(tot.total), Math.round(tot.cobrado)],
     ];
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws["!cols"] = [14, 10, 16, 16, 18].map((wch) => ({ wch }));
+    ws["!cols"] = [14, 10, 16, 16, 18, 22].map((wch) => ({ wch }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Ventas del salón");
     XLSX.writeFile(wb, `ventas-salon-${desde}-a-${hasta}.xlsx`);
@@ -161,6 +161,7 @@ export default function VentasSalonPage() {
             <Cuadro titulo="Contado" valor={gs(tot.contado)} />
             <Cuadro titulo="Crédito" valor={gs(tot.credito)} />
             <Cuadro titulo="Cantidad de ventas" valor={tot.ventas.toLocaleString("es-PY")} />
+            <Cuadro titulo="Cobrado de créditos" valor={gs(tot.cobrado)} />
           </div>
           {dias.length === 0 ? (
             <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
@@ -176,6 +177,7 @@ export default function VentasSalonPage() {
                     <th className="px-4 py-2 text-right">Contado</th>
                     <th className="px-4 py-2 text-right">Crédito</th>
                     <th className="px-4 py-2 text-right">Total</th>
+                    <th className="px-4 py-2 text-right">Cobrado de créditos (por fecha de pago)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -186,6 +188,7 @@ export default function VentasSalonPage() {
                       <td className="px-4 py-2 text-right tabular-nums">{gs(d.contado)}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{gs(d.credito)}</td>
                       <td className="px-4 py-2 text-right font-semibold tabular-nums">{gs(d.total)}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{gs(d.cobrado)}</td>
                     </tr>
                   ))}
                 </tbody>

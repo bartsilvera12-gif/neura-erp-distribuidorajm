@@ -92,7 +92,8 @@ export type ResultadoMulticobro =
 /** Cobra varias ventas del mismo cliente con un solo recibo. */
 export async function cobrarVentas(
   items: { venta_id: string; monto: number }[],
-  pago: Omit<PagoCobro, "monto">
+  pago: Omit<PagoCobro, "monto">,
+  fechaPago?: string | null
 ): Promise<ResultadoMulticobro> {
   try {
     const res = await fetchWithSupabaseSession("/api/cobranzas/credito/cobrar-multiple", {
@@ -105,6 +106,7 @@ export async function cobrarVentas(
         numero_cheque: pago.numero_cheque,
         fecha_emision: pago.fecha_emision,
         fecha_cobro: pago.fecha_cobro,
+        fecha_pago: fechaPago || null,
       }),
     });
     const json = (await res.json()) as {
@@ -137,7 +139,8 @@ export async function cobrarVentas(
 /** Registra un cobro. Devuelve el saldo que queda y los datos del recibo, o el motivo del rechazo. */
 export async function cobrarVenta(
   ventaId: string,
-  pagos: PagoCobro[]
+  pagos: PagoCobro[],
+  fechaPago?: string | null
 ): Promise<
   | { ok: true; saldo: number; reciboId: string | null; reciboNumero: string | null; clienteRuc: string | null; fecha: string }
   | { ok: false; error: string }
@@ -146,7 +149,7 @@ export async function cobrarVenta(
     const res = await fetchWithSupabaseSession("/api/cobranzas/credito/cobrar", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ venta_id: ventaId, pagos }),
+      body: JSON.stringify({ venta_id: ventaId, pagos, fecha_pago: fechaPago || null }),
     });
     const json = (await res.json()) as {
       success?: boolean;

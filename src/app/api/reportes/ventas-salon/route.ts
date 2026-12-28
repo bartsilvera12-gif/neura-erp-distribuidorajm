@@ -63,16 +63,49 @@ export async function GET(request: NextRequest) {
       [ctx.auth.empresa_id, desde, hasta, punto]
     );
 
-    const dias = r.rows.map((x) => ({
-      dia: x.dia,
-      total: Number(x.total) || 0,
-      contado: Number(x.contado) || 0,
-      credito: Number(x.credito) || 0,
-      ventas: Number(x.ventas) || 0,
-    }));
+    // Cobros de ventas a crédito del salón, ubicados en el día REAL del pago.
+    const tM = quoteSchemaTable(schema, "caja_movimientos");
+    const c = await pool.query<{ dia: string; cobrado: string }>(
+      `SELECT to_char((m.created_at AT TIME ZONE '${TZ}')::date, 'YYYY-MM-DD') AS dia, SUM(m.monto)::text AS cobrado
+         FROM ${tM} m
+         JOIN ${tV} v ON v.id = m.venta_id
+         LEFT JOIN ${tF} f ON f.id = v.factura_id
+        WHERE m.empresa_id = $1::uuid AND m.tipo = 'ingreso' AND m.anulado_at IS NULL
+          AND v.tipo_venta = 'CREDITO'
+          AND COALESCE(v.estado, '') <> 'anulada'
+          AND v.reparto_id IS NULL
+          AND (f.id IS NULL OR COALESCE(btrim(f.punto_expedicion), '') IN ('', $4::text))
+          AND (m.created_at AT TIME ZONE '${TZ}')::date >= $2::date
+          AND (m.created_at AT TIME ZONE '${TZ}')::date <= $3::date
+        GROUP BY 1`,
+      [ctx.auth.empresa_id, desde, hasta, punto]
+    );
+    const mapa = new Map<string, { dia: string; total: number; contado: number; credito: number; ventas: number; cobrado: number }>();
+    for (const x of r.rows) {
+      mapa.set(x.dia, {
+        dia: x.dia,
+        total: Number(x.total) || 0,
+        contado: Number(x.contado) || 0,
+        credito: Number(x.credito) || 0,
+        ventas: Number(x.ventas) || 0,
+        cobrado: 0,
+      });
+    }
+    for (const x of c.rows) {
+      const d = mapa.get(x.dia) ?? { dia: x.dia, total: 0, contado: 0, credito: 0, ventas: 0, cobrado: 0 };
+      d.cobrado = Number(x.cobrado) || 0;
+      mapa.set(x.dia, d);
+    }
+    const dias = [...mapa.values()].sort((a, b) => (a.dia < b.dia ? -1 : 1));
     const tot = dias.reduce(
-      (a, d) => ({ total: a.total + d.total, contado: a.contado + d.contado, credito: a.credito + d.credito, ventas: a.ventas + d.ventas }),
-      { total: 0, contado: 0, credito: 0, ventas: 0 }
+      (a, d) => ({
+        total: a.total + d.total,
+        contado: a.contado + d.contado,
+        credito: a.credito + d.credito,
+        ventas: a.ventas + d.ventas,
+        cobrado: a.cobrado + d.cobrado,
+      }),
+      { total: 0, contado: 0, credito: 0, ventas: 0, cobrado: 0 }
     );
     return NextResponse.json(successResponse({ desde, hasta, boca: `${est}-${punto}`, dias, totales: tot }));
   } catch (e) {

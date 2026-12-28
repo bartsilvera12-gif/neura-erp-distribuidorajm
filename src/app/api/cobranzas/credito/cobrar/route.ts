@@ -92,6 +92,15 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Fecha real del pago (opcional): si no viene, el cobro queda con la fecha de carga.
+    const fechaPago = body.fecha_pago && FECHA_RE.test(String(body.fecha_pago)) ? String(body.fecha_pago) : null;
+    const hoyPy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Asuncion" }).format(new Date());
+    if (fechaPago && fechaPago > hoyPy) {
+      return NextResponse.json(errorResponse("La fecha del pago no puede ser futura."), { status: 400 });
+    }
+    // Hoy → se deja la hora real de carga; otro día → mediodía de ese día.
+    const fechaPagoTs = fechaPago && fechaPago !== hoyPy ? `${fechaPago} 12:00:00` : null;
+
     const monto = pagos.reduce((s, p) => s + p.monto, 0);
     // Para el concepto/log: el medio de pago "representativo". Si es mixto, lo
     // decimos así; si es un solo medio, ese.
@@ -207,6 +216,10 @@ export async function POST(request: NextRequest) {
       if (tieneCol.has("fecha_cobro_cheque") && p.fecha_cobro) {
         vals.push(p.fecha_cobro);
         extras.push(`fecha_cobro_cheque = $${vals.length}::date`);
+      }
+      if (fechaPagoTs) {
+        vals.push(fechaPagoTs);
+        extras.push(`created_at = ($${vals.length}::timestamp AT TIME ZONE 'America/Asuncion')`);
       }
       const sql = `INSERT INTO ${tM} (empresa_id, caja_id, tipo, concepto, monto, medio_pago, venta_id${
         extras.length > 0 ? ", " + extras.map((e) => e.split(" = ")[0]).join(", ") : ""
