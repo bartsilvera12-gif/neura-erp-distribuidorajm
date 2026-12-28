@@ -1,6 +1,7 @@
 import "server-only";
 import { getChatPostgresPool, quoteSchemaTable } from "@/lib/supabase/chat-pg-pool";
 import { cerrarCajasVencidas } from "@/lib/cajas/server/cierre-automatico";
+import { saldoCierreAnterior } from "@/lib/cajas/server/saldo-cierre-anterior";
 
 /**
  * Devuelve la caja abierta de la empresa; si no hay ninguna, abre una.
@@ -95,15 +96,21 @@ export async function asegurarCajaAbierta(
       `SELECT COALESCE(max(numero_caja), 0)::text AS n FROM ${tC} WHERE empresa_id = $1::uuid`,
       [empresaId]
     );
+    // Apertura = efectivo contado en el cierre anterior (el mismo que sugiere la
+    // pantalla de apertura). Abrir en 0 obligaba a cargar un "ingreso" de
+    // apertura y descuadraba el arqueo.
+    const apertura = await saldoCierreAnterior(client, schema, empresaId, usuarioId ?? null).catch(
+      () => 0
+    );
     const alta = await client.query<{ id: string }>(
       `INSERT INTO ${tC} (empresa_id, numero_caja, estado, monto_apertura, fecha_apertura${
         colDueno && usuarioId ? `, ${colDueno}` : ""
       })
-       VALUES ($1::uuid, $2, 'abierta', 0, now()${colDueno && usuarioId ? ", $3::uuid" : ""})
+       VALUES ($1::uuid, $2, 'abierta', $3, now()${colDueno && usuarioId ? ", $4::uuid" : ""})
        RETURNING id`,
       colDueno && usuarioId
-        ? [empresaId, Number(sig.rows[0].n) + 1, usuarioId]
-        : [empresaId, Number(sig.rows[0].n) + 1]
+        ? [empresaId, Number(sig.rows[0].n) + 1, apertura, usuarioId]
+        : [empresaId, Number(sig.rows[0].n) + 1, apertura]
     );
 
     await client.query("COMMIT");

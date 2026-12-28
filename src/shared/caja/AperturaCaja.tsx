@@ -173,7 +173,7 @@ export default function AperturaCaja({
               <p className="mt-1 text-xs leading-relaxed text-amber-900">
                 {exigida
                   ? "Abrí la caja para empezar a vender. El efectivo inicial es el cambio con el que arranca el cajón; si arrancás sin plata, poné 0."
-                  : "Podés vender sin abrirla: la caja se abre sola en 0 con la primera venta. Abrila acá solo si salís con cambio en el cajón; si arrancás sin plata, no hace falta nada."}
+                  : "Podés vender sin abrirla: la caja se abre sola con el efectivo del cierre anterior al hacer la primera venta. Abrila acá si querés cargar otro monto inicial."}
               </p>
               {sugerido > 0 ? (
                 <p className="mt-2 rounded-lg bg-white/70 px-2.5 py-1.5 text-xs leading-relaxed text-emerald-800">
