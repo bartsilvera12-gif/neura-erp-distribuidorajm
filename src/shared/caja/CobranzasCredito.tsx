@@ -650,6 +650,9 @@ function ModalMulticobro({
   const [numeroCheque, setNumeroCheque] = useState("");
   const [fechaEmision, setFechaEmision] = useState("");
   const [fechaCobro, setFechaCobro] = useState("");
+  const [chequeTitular, setChequeTitular] = useState("");
+  const [chequeRecepcion, setChequeRecepcion] = useState("");
+  const [chequeTipo, setChequeTipo] = useState<"al_dia" | "diferido">("al_dia");
   const [fechaPago, setFechaPago] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -670,6 +673,18 @@ function ModalMulticobro({
       setError("Cheque: cargá el número del cheque.");
       return;
     }
+    if (medio === "cheque" && !chequeTitular.trim()) {
+      setError("Cheque: cargá el titular del cheque.");
+      return;
+    }
+    if (medio === "cheque" && !chequeRecepcion) {
+      setError("Cheque: cargá la fecha de recepción.");
+      return;
+    }
+    if (medio === "cheque" && chequeTipo === "diferido" && !fechaCobro) {
+      setError("Cheque diferido: cargá la fecha de pago.");
+      return;
+    }
     setGuardando(true);
     setError(null);
     const items = ordenadas
@@ -680,7 +695,10 @@ function ModalMulticobro({
       banco: banco.trim() || null,
       numero_cheque: numeroCheque.trim() || null,
       fecha_emision: fechaEmision || null,
-      fecha_cobro: fechaCobro || null,
+      fecha_cobro: medio === "cheque" && chequeTipo === "diferido" ? fechaCobro || null : null,
+      cheque_titular: chequeTitular.trim() || null,
+      cheque_fecha_recepcion: chequeRecepcion || null,
+      cheque_tipo: chequeTipo,
     }, fechaPago || null);
     setGuardando(false);
     if (!res.ok) {
@@ -800,16 +818,33 @@ function ModalMulticobro({
               <span className="mb-1 block text-xs font-medium text-slate-600">N° de cheque</span>
               <input type="text" value={numeroCheque} onChange={(e) => setNumeroCheque(e.target.value)} className={inputCls} />
             </label>
+            <label className="mt-3 block">
+              <span className="mb-1 block text-xs font-medium text-slate-600">Titular del cheque</span>
+              <input type="text" value={chequeTitular} onChange={(e) => setChequeTitular(e.target.value)} className={inputCls} />
+            </label>
             <div className="mt-3 grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-slate-600">Fecha de recepción</span>
+                <input type="date" value={chequeRecepcion} onChange={(e) => setChequeRecepcion(e.target.value)} className={inputCls} />
+              </label>
               <label className="block">
                 <span className="mb-1 block text-xs font-medium text-slate-600">Fecha emisión</span>
                 <input type="date" value={fechaEmision} onChange={(e) => setFechaEmision(e.target.value)} className={inputCls} />
               </label>
-              <label className="block">
-                <span className="mb-1 block text-xs font-medium text-slate-600">Fecha cobro</span>
+            </div>
+            <label className="mt-3 block">
+              <span className="mb-1 block text-xs font-medium text-slate-600">Tipo de cheque</span>
+              <select value={chequeTipo} onChange={(e) => setChequeTipo(e.target.value as "al_dia" | "diferido")} className={inputCls}>
+                <option value="al_dia">Al día</option>
+                <option value="diferido">Diferido</option>
+              </select>
+            </label>
+            {chequeTipo === "diferido" ? (
+              <label className="mt-3 block">
+                <span className="mb-1 block text-xs font-medium text-slate-600">Fecha de pago (vencimiento)</span>
                 <input type="date" value={fechaCobro} onChange={(e) => setFechaCobro(e.target.value)} className={inputCls} />
               </label>
-            </div>
+            ) : null}
           </>
         ) : null}
 
@@ -902,6 +937,9 @@ function ModalCobro({
   const [numeroCheque, setNumeroCheque] = useState("");
   const [fechaEmision, setFechaEmision] = useState("");
   const [fechaCobro, setFechaCobro] = useState("");
+  const [chequeTitular, setChequeTitular] = useState("");
+  const [chequeRecepcion, setChequeRecepcion] = useState("");
+  const [chequeTipo, setChequeTipo] = useState<"al_dia" | "diferido">("al_dia");
   const [fechaPago, setFechaPago] = useState("");
   // Datos del pago mixto (hasta 3 partes).
   const [mixEfectivo, setMixEfectivo] = useState("");
@@ -932,7 +970,10 @@ function ModalCobro({
         medio: "cheque", monto: n(monto),
         numero_cheque: numeroCheque.trim() || null,
         fecha_emision: fechaEmision || null,
-        fecha_cobro: fechaCobro || null,
+        fecha_cobro: chequeTipo === "diferido" ? fechaCobro || null : null,
+        cheque_titular: chequeTitular.trim() || null,
+        cheque_fecha_recepcion: chequeRecepcion || null,
+        cheque_tipo: chequeTipo,
       }];
     }
     // mixto: arma hasta 3 items con lo que tenga monto > 0.
@@ -943,7 +984,10 @@ function ModalCobro({
       medio: "cheque", monto: n(mixCheque),
       numero_cheque: mixChequeNum.trim() || null,
       fecha_emision: mixChequeEmision || null,
-      fecha_cobro: mixChequeCobro || null,
+      fecha_cobro: chequeTipo === "diferido" ? mixChequeCobro || null : null,
+      cheque_titular: chequeTitular.trim() || null,
+      cheque_fecha_recepcion: chequeRecepcion || null,
+      cheque_tipo: chequeTipo,
     });
     return out;
   }
@@ -958,6 +1002,21 @@ function ModalCobro({
       if (p.medio === "cheque" && !p.numero_cheque) {
         setGuardando(false);
         setError("Cheque: cargá el número del cheque.");
+        return;
+      }
+      if (p.medio === "cheque" && !p.cheque_titular) {
+        setGuardando(false);
+        setError("Cheque: cargá el titular del cheque.");
+        return;
+      }
+      if (p.medio === "cheque" && !p.cheque_fecha_recepcion) {
+        setGuardando(false);
+        setError("Cheque: cargá la fecha de recepción.");
+        return;
+      }
+      if (p.medio === "cheque" && p.cheque_tipo === "diferido" && !p.fecha_cobro) {
+        setGuardando(false);
+        setError("Cheque diferido: cargá la fecha de pago.");
         return;
       }
     }
@@ -1095,18 +1154,38 @@ function ModalCobro({
                 className="h-11 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]"
               />
             </label>
+            <label className="mt-3 block">
+              <span className="mb-1 block text-xs font-medium text-slate-600">Titular del cheque</span>
+              <input type="text" value={chequeTitular} onChange={(e) => setChequeTitular(e.target.value)}
+                className="h-11 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]" />
+            </label>
             <div className="mt-3 grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-slate-600">Fecha de recepción</span>
+                <input type="date" value={chequeRecepcion} onChange={(e) => setChequeRecepcion(e.target.value)}
+                  className="h-11 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]" />
+              </label>
               <label className="block">
                 <span className="mb-1 block text-xs font-medium text-slate-600">Fecha emisión</span>
                 <input type="date" value={fechaEmision} onChange={(e) => setFechaEmision(e.target.value)}
                   className="h-11 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]" />
               </label>
-              <label className="block">
-                <span className="mb-1 block text-xs font-medium text-slate-600">Fecha cobro</span>
+            </div>
+            <label className="mt-3 block">
+              <span className="mb-1 block text-xs font-medium text-slate-600">Tipo de cheque</span>
+              <select value={chequeTipo} onChange={(e) => setChequeTipo(e.target.value as "al_dia" | "diferido")}
+                className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]">
+                <option value="al_dia">Al día</option>
+                <option value="diferido">Diferido</option>
+              </select>
+            </label>
+            {chequeTipo === "diferido" ? (
+              <label className="mt-3 block">
+                <span className="mb-1 block text-xs font-medium text-slate-600">Fecha de pago (vencimiento)</span>
                 <input type="date" value={fechaCobro} onChange={(e) => setFechaCobro(e.target.value)}
                   className="h-11 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]" />
               </label>
-            </div>
+            ) : null}
           </>
         ) : null}
 
@@ -1146,12 +1225,30 @@ function ModalCobro({
                   <input type="text" value={mixChequeNum} onChange={(e) => setMixChequeNum(e.target.value)}
                     placeholder="N° de cheque"
                     className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]" />
+                  <input type="text" value={chequeTitular} onChange={(e) => setChequeTitular(e.target.value)}
+                    placeholder="Titular del cheque"
+                    className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]" />
+                  <label className="block">
+                    <span className="mb-1 block text-xs text-slate-600">Fecha de recepción</span>
+                    <input type="date" value={chequeRecepcion} onChange={(e) => setChequeRecepcion(e.target.value)}
+                      className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]" />
+                  </label>
                   <div className="grid grid-cols-2 gap-2">
                     <input type="date" value={mixChequeEmision} onChange={(e) => setMixChequeEmision(e.target.value)}
                       className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]" />
-                    <input type="date" value={mixChequeCobro} onChange={(e) => setMixChequeCobro(e.target.value)}
-                      className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]" />
+                    <select value={chequeTipo} onChange={(e) => setChequeTipo(e.target.value as "al_dia" | "diferido")}
+                      className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]">
+                      <option value="al_dia">Al día</option>
+                      <option value="diferido">Diferido</option>
+                    </select>
                   </div>
+                  {chequeTipo === "diferido" ? (
+                    <label className="block">
+                      <span className="mb-1 block text-xs text-slate-600">Fecha de pago (vencimiento)</span>
+                      <input type="date" value={mixChequeCobro} onChange={(e) => setMixChequeCobro(e.target.value)}
+                        className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-[#4FAEB2]" />
+                    </label>
+                  ) : null}
                 </>
               ) : null}
             </div>

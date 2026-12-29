@@ -21,7 +21,20 @@ type PagoCobro = {
   numero_cheque?: string | null;
   fecha_emision?: string | null;
   fecha_cobro?: string | null;
+  cheque_titular?: string | null;
+  cheque_fecha_recepcion?: string | null;
+  cheque_tipo?: string | null;
 };
+
+function datosCheque(p: Record<string, unknown>) {
+  const tipo = String(p.cheque_tipo ?? "").toLowerCase() === "diferido" ? "diferido" : "al_dia";
+  return {
+    cheque_titular: p.cheque_titular ? String(p.cheque_titular).trim() : null,
+    cheque_fecha_recepcion: p.cheque_fecha_recepcion && FECHA_RE.test(String(p.cheque_fecha_recepcion))
+      ? String(p.cheque_fecha_recepcion) : null,
+    cheque_tipo: tipo,
+  };
+}
 
 /**
  * POST /api/cobranzas/credito/cobrar — registra el cobro de una venta a crédito.
@@ -67,6 +80,7 @@ export async function POST(request: NextRequest) {
             ? String(p.fecha_emision) : null,
           fecha_cobro: p.fecha_cobro && FECHA_RE.test(String(p.fecha_cobro))
             ? String(p.fecha_cobro) : null,
+          ...datosCheque(p),
         }))
       : [{
           medio: String(body.medio_pago ?? "efectivo").trim().toLowerCase(),
@@ -77,6 +91,7 @@ export async function POST(request: NextRequest) {
             ? String(body.fecha_emision) : null,
           fecha_cobro: body.fecha_cobro && FECHA_RE.test(String(body.fecha_cobro))
             ? String(body.fecha_cobro) : null,
+          ...datosCheque(body),
         }];
 
     // Validaciones por pago: medio válido + monto > 0 + datos obligatorios por medio.
@@ -89,6 +104,18 @@ export async function POST(request: NextRequest) {
       }
       if (p.medio === "cheque" && !p.numero_cheque) {
         return NextResponse.json(errorResponse("Cheque: falta el número."), { status: 400 });
+      }
+      if (p.medio === "cheque") {
+        if (!p.cheque_titular) {
+          return NextResponse.json(errorResponse("Cheque: falta el titular."), { status: 400 });
+        }
+        if (!p.cheque_fecha_recepcion) {
+          return NextResponse.json(errorResponse("Cheque: falta la fecha de recepción."), { status: 400 });
+        }
+        if (p.cheque_tipo === "diferido" && !p.fecha_cobro) {
+          return NextResponse.json(errorResponse("Cheque diferido: falta la fecha de pago."), { status: 400 });
+        }
+        if (p.cheque_tipo !== "diferido") p.fecha_cobro = null;
       }
     }
 
@@ -179,7 +206,7 @@ export async function POST(request: NextRequest) {
     const colsQ = await client.query<{ c: string }>(
       `SELECT column_name AS c FROM information_schema.columns
         WHERE table_schema = $1 AND table_name = 'caja_movimientos'
-          AND column_name IN ('banco_origen','numero_cheque','fecha_emision_cheque','fecha_cobro_cheque','observacion')`,
+          AND column_name IN ('banco_origen','numero_cheque','fecha_emision_cheque','fecha_cobro_cheque','observacion','cheque_titular','cheque_fecha_recepcion','cheque_tipo','cheque_estado')`,
       [schema]
     );
     const tieneCol = new Set(colsQ.rows.map((r) => r.c));
@@ -195,6 +222,8 @@ export async function POST(request: NextRequest) {
       const obs: string[] = [];
       if (p.banco) obs.push(`Banco: ${p.banco}`);
       if (p.numero_cheque) obs.push(`Cheque N° ${p.numero_cheque}`);
+      if (p.medio === "cheque" && p.cheque_titular) obs.push(`Titular: ${p.cheque_titular}`);
+      if (p.medio === "cheque") obs.push(p.cheque_tipo === "diferido" ? "Diferido" : "Al día");
       if (p.fecha_emision) obs.push(`Emitido ${p.fecha_emision}`);
       if (p.fecha_cobro) obs.push(`A cobrar ${p.fecha_cobro}`);
       if (tieneCol.has("observacion") && obs.length > 0) {
@@ -216,6 +245,24 @@ export async function POST(request: NextRequest) {
       if (tieneCol.has("fecha_cobro_cheque") && p.fecha_cobro) {
         vals.push(p.fecha_cobro);
         extras.push(`fecha_cobro_cheque = $${vals.length}::date`);
+      }
+      if (p.medio === "cheque") {
+        if (tieneCol.has("cheque_titular") && p.cheque_titular) {
+          vals.push(p.cheque_titular);
+          extras.push(`cheque_titular = $${vals.length}`);
+        }
+        if (tieneCol.has("cheque_fecha_recepcion") && p.cheque_fecha_recepcion) {
+          vals.push(p.cheque_fecha_recepcion);
+          extras.push(`cheque_fecha_recepcion = $${vals.length}::date`);
+        }
+        if (tieneCol.has("cheque_tipo")) {
+          vals.push(p.cheque_tipo ?? "al_dia");
+          extras.push(`cheque_tipo = $${vals.length}`);
+        }
+        if (tieneCol.has("cheque_estado")) {
+          vals.push("recibido");
+          extras.push(`cheque_estado = $${vals.length}`);
+        }
       }
       if (fechaPagoTs) {
         vals.push(fechaPagoTs);

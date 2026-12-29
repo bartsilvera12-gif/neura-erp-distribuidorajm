@@ -75,6 +75,11 @@ export type PagoCobro = {
   fecha_emision?: string | null;
   /** YYYY-MM-DD */
   fecha_cobro?: string | null;
+  cheque_titular?: string | null;
+  /** YYYY-MM-DD */
+  cheque_fecha_recepcion?: string | null;
+  /** "al_dia" | "diferido" */
+  cheque_tipo?: string | null;
 };
 
 export type ResultadoMulticobro =
@@ -106,6 +111,9 @@ export async function cobrarVentas(
         numero_cheque: pago.numero_cheque,
         fecha_emision: pago.fecha_emision,
         fecha_cobro: pago.fecha_cobro,
+        cheque_titular: pago.cheque_titular,
+        cheque_fecha_recepcion: pago.cheque_fecha_recepcion,
+        cheque_tipo: pago.cheque_tipo,
         fecha_pago: fechaPago || null,
       }),
     });

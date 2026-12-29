@@ -51,6 +51,17 @@ export async function POST(request: NextRequest) {
     if (medio === "cheque" && !numeroCheque) {
       return NextResponse.json(errorResponse("Cheque: falta el número."), { status: 400 });
     }
+    const chequeTitular = body.cheque_titular ? String(body.cheque_titular).trim() : null;
+    const chequeRecepcion = body.cheque_fecha_recepcion && FECHA_RE.test(String(body.cheque_fecha_recepcion))
+      ? String(body.cheque_fecha_recepcion) : null;
+    const chequeTipo = String(body.cheque_tipo ?? "").toLowerCase() === "diferido" ? "diferido" : "al_dia";
+    if (medio === "cheque") {
+      if (!chequeTitular) return NextResponse.json(errorResponse("Cheque: falta el titular."), { status: 400 });
+      if (!chequeRecepcion) return NextResponse.json(errorResponse("Cheque: falta la fecha de recepción."), { status: 400 });
+      if (chequeTipo === "diferido" && !fCobro) {
+        return NextResponse.json(errorResponse("Cheque diferido: falta la fecha de pago."), { status: 400 });
+      }
+    }
 
     const rawItems = Array.isArray(body.items) ? (body.items as Record<string, unknown>[]) : [];
     const porVenta = new Map<string, number>();
@@ -133,7 +144,7 @@ export async function POST(request: NextRequest) {
     const colsQ = await client.query<{ c: string }>(
       `SELECT column_name AS c FROM information_schema.columns
         WHERE table_schema = $1 AND table_name = 'caja_movimientos'
-          AND column_name IN ('banco_origen','numero_cheque','fecha_emision_cheque','fecha_cobro_cheque','observacion')`,
+          AND column_name IN ('banco_origen','numero_cheque','fecha_emision_cheque','fecha_cobro_cheque','observacion','cheque_titular','cheque_fecha_recepcion','cheque_tipo','cheque_estado')`,
       [schema]
     );
     const tieneCol = new Set(colsQ.rows.map((r) => r.c));
@@ -141,7 +152,9 @@ export async function POST(request: NextRequest) {
     if (banco) obs.push(`Banco: ${banco}`);
     if (numeroCheque) obs.push(`Cheque N° ${numeroCheque}`);
     if (fEmision) obs.push(`Emitido ${fEmision}`);
-    if (fCobro) obs.push(`A cobrar ${fCobro}`);
+    if (fCobro && (medio !== "cheque" || chequeTipo === "diferido")) obs.push(`A cobrar ${fCobro}`);
+    if (medio === "cheque" && chequeTitular) obs.push(`Titular: ${chequeTitular}`);
+    if (medio === "cheque") obs.push(chequeTipo === "diferido" ? "Diferido" : "Al día");
 
     const detalle: { ventaId: string; numero: string; monto: number; saldoRestante: number; movIds: string[] }[] = [];
     let primerMov: { id: string; created_at: string } | null = null;
@@ -159,7 +172,15 @@ export async function POST(request: NextRequest) {
       if (tieneCol.has("banco_origen") && banco) add("banco_origen", banco);
       if (tieneCol.has("numero_cheque") && numeroCheque) add("numero_cheque", numeroCheque);
       if (tieneCol.has("fecha_emision_cheque") && fEmision) add("fecha_emision_cheque", fEmision, "::date");
-      if (tieneCol.has("fecha_cobro_cheque") && fCobro) add("fecha_cobro_cheque", fCobro, "::date");
+      if (tieneCol.has("fecha_cobro_cheque") && fCobro && (medio !== "cheque" || chequeTipo === "diferido")) {
+        add("fecha_cobro_cheque", fCobro, "::date");
+      }
+      if (medio === "cheque") {
+        if (tieneCol.has("cheque_titular") && chequeTitular) add("cheque_titular", chequeTitular);
+        if (tieneCol.has("cheque_fecha_recepcion") && chequeRecepcion) add("cheque_fecha_recepcion", chequeRecepcion, "::date");
+        if (tieneCol.has("cheque_tipo")) add("cheque_tipo", chequeTipo);
+        if (tieneCol.has("cheque_estado")) add("cheque_estado", "recibido");
+      }
       if (fechaPagoTs) add("created_at", fechaPagoTs, "::timestamp AT TIME ZONE 'America/Asuncion'");
       const ins = await client.query<{ id: string; created_at: string }>(
         `INSERT INTO ${tM} (${cols.join(", ")}) VALUES (${ph.join(", ")}) RETURNING id, created_at`,

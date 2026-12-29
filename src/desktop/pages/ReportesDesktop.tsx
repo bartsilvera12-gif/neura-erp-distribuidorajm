@@ -229,6 +229,14 @@ const REPORTES: ReporteCard[] = [
     href: "/reportes/cobranzas-transferencias",
   },
   {
+    title: "Cheques recibidos",
+    subtitle: "Cobranzas",
+    description:
+      "Los cheques recibidos en cobranzas con titular, fecha de recepción, tipo (al día o diferido) y fecha de pago. Marca los diferidos por vencer y los vencidos, y permite marcarlos como cobrados.",
+    icon: Scale,
+    href: "/reportes/cheques",
+  },
+  {
     title: "Conciliación bancaria",
     subtitle: "Cobranzas",
     description:
