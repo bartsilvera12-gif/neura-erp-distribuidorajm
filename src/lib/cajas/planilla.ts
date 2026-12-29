@@ -113,6 +113,17 @@ export interface PlanillaResumen {
   updated_at: string;
 }
 
+/**
+ * ¿Es una entrega de efectivo (corte, retiro, depósito, entrega al salón) y no
+ * un gasto real (combustible, almuerzo…)? Los cortes se cargan como retiro o
+ * como egreso con concepto «corte», «retiro 1», «salón efectivo», etc.
+ */
+export function esEntregaEfectivo(m: { tipo?: string | null; categoria?: string | null; nombre?: string | null }): boolean {
+  if (m.tipo === "retiro" || m.categoria === "corte") return true;
+  if (m.tipo === "ajuste") return false;
+  return /\b(corte|retiro|dep[oó]sito|entrega|sal[oó]n)/i.test(m.nombre ?? "");
+}
+
 const sumar = (l: RenglonPlanilla[]) => l.reduce((s, r) => s + (Number(r.monto) || 0), 0);
 
 const esEfectivo = (r: RenglonPlanilla) => !r.medio || r.medio === "efectivo";

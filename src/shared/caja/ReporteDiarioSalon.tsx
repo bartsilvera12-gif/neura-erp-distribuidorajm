@@ -10,6 +10,7 @@ export type GrupoReporte = {
   ventas: { efectivo: number; transferencia: number; total: number; cheque: number; otros: number; credito: number };
   cobranzas: { efectivo: number; transferencia: number; total: number };
   movimientos: MovSuelto[];
+  facturas_credito?: { id: string; cliente: string; factura: string | null; total: number; saldo: number }[];
 };
 
 const gs = (v: number) => `Gs. ${Math.round(v).toLocaleString("es-PY")}`;
@@ -101,6 +102,7 @@ export default function ReporteDiarioSalon({ grupos, desde, hasta }: { grupos: G
   const cortes = efectivo("corte");
   const extras = efectivo("extra");
   const gastos = efectivo("gasto");
+  const creditos = grupos.flatMap((g) => g.facturas_credito ?? []);
   const totCortes = suma(cortes);
   const totExtras = suma(extras);
   const totGastos = suma(gastos);
@@ -109,7 +111,7 @@ export default function ReporteDiarioSalon({ grupos, desde, hasta }: { grupos: G
   const dia = desde === hasta ? fechaHora(`${desde}T12:00:00Z`) : `${fechaHora(`${desde}T12:00:00Z`)} al ${fechaHora(`${hasta}T12:00:00Z`)}`;
 
   return (
-    <div className={imprimiendo ? "reporte-solo" : ""}>
+    <div className={imprimiendo ? "reporte-solo" : "print:hidden"}>
       {imprimiendo ? (
         <style>{`@media print { body * { visibility: hidden !important; } #reporte-diario-salon, #reporte-diario-salon * { visibility: visible !important; } #reporte-diario-salon { position: absolute; left: 0; top: 0; width: 100%; border: 0; } }`}</style>
       ) : null}
@@ -153,6 +155,34 @@ export default function ReporteDiarioSalon({ grupos, desde, hasta }: { grupos: G
         <Seccion titulo="5. Gastos de caja">
           <Detalle filas={gastos} vacio="Sin gastos." col="Motivo" />
           <Fila t="Total de gastos" v={totGastos} fuerte />
+        </Seccion>
+
+        <Seccion titulo="Facturas a crédito del día (quiénes quedaron debiendo)">
+          {creditos.length === 0 ? (
+            <p className="text-xs text-slate-400">Sin facturas a crédito.</p>
+          ) : (
+            <table className="mb-1 w-full text-sm">
+              <thead className="text-[11px] uppercase text-slate-500">
+                <tr>
+                  <th className="py-0.5 text-left">Cliente</th>
+                  <th className="py-0.5 text-left">Factura</th>
+                  <th className="py-0.5 text-right">Total</th>
+                  <th className="py-0.5 text-right">Debe</th>
+                </tr>
+              </thead>
+              <tbody>
+                {creditos.map((f) => (
+                  <tr key={f.id} className="border-t border-slate-100 text-slate-600">
+                    <td className="py-0.5">{f.cliente}</td>
+                    <td className="py-0.5">{f.factura ?? "—"}</td>
+                    <td className="py-0.5 text-right tabular-nums">{gs(f.total)}</td>
+                    <td className="py-0.5 text-right tabular-nums">{gs(f.saldo)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <Fila t="Total a crédito" v={creditos.reduce((s, f) => s + f.total, 0)} fuerte />
         </Seccion>
 
         <Seccion titulo="6. Efectivo que debe rendirse">

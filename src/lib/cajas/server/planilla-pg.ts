@@ -370,6 +370,8 @@ function limpiarRenglones(v: unknown, conFactura: boolean): DatosPlanilla["credi
         nombre: String(r.nombre ?? "").trim().slice(0, 120),
         factura: conFactura ? String(r.factura ?? "").trim().slice(0, 40) || null : null,
         monto: Math.round(Number(r.monto) || 0),
+        // Un corte cargado a mano tiene que seguir siendo corte al guardar.
+        ...(r.tipo === "retiro" ? { tipo: "retiro" } : {}),
       };
     })
     .filter((r) => r.nombre || r.monto);

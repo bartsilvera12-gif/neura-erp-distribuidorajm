@@ -21,6 +21,24 @@ export async function saldoCierreAnterior(
 ): Promise<number> {
   const tC = quoteSchemaTable(schema, "cajas");
 
+  // Los camiones no manejan sencillo: su caja siempre arranca en 0.
+  if (usuarioId) {
+    try {
+      const cam = await db.query<{ es: boolean }>(
+        `SELECT (
+           EXISTS (SELECT 1 FROM ${quoteSchemaTable(schema, "usuarios")} u
+                    WHERE u.id = $1::uuid AND (u.rol = 'vendedor_movil' OR COALESCE(u.es_repartidor, false)))
+           OR EXISTS (SELECT 1 FROM ${quoteSchemaTable(schema, "camiones")} k
+                       WHERE k.empresa_id = $2::uuid AND k.repartidor_id = $1::uuid)
+         ) AS es`,
+        [usuarioId, empresaId]
+      );
+      if (cam.rows[0]?.es) return 0;
+    } catch {
+      /* sin esas tablas o columnas: se sigue con el cálculo normal */
+    }
+  }
+
   // Columnas que pueden faltar según el schema: sin el contado no hay nada que
   // estirar; `fecha_cierre` sirve para quedarse con el cierre más reciente.
   const colsQ = await db.query<{ c: string }>(

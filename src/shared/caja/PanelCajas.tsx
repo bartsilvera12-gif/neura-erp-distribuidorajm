@@ -20,6 +20,7 @@ type Grupo = {
   movimientos: MovSuelto[];
   productos: { nombre: string; cantidad: number; monto: number }[];
   creditos: { total: number; clientes: { cliente: string; saldo: number; facturas: number }[] };
+  facturas_credito: { id: string; cliente: string; factura: string | null; total: number; saldo: number }[];
 };
 type Panel = { desde: string; hasta: string; grupos: Grupo[] };
 
@@ -66,6 +67,9 @@ export default function PanelCajas({ desde, hasta, onCambio }: { desde: string; 
 
   const g = data.grupos.find((x) => x.key === elegida) ?? data.grupos[0];
   const esUnDia = data.desde === data.hasta;
+  const esCamion = g.key.startsWith("camion:");
+  const cortes = g.movimientos.filter((m) => m.clase === "corte");
+  const gastosReales = g.movimientos.filter((m) => m.clase === "gasto");
 
   return (
     <div>
@@ -88,7 +92,7 @@ export default function PanelCajas({ desde, hasta, onCambio }: { desde: string; 
         ))}
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="flex items-center gap-3">
           <h2 className="text-lg font-bold text-slate-900">{g.titulo}</h2>
           <span className={`rounded-full px-3 py-0.5 text-xs font-semibold ${g.online ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>
@@ -115,7 +119,7 @@ export default function PanelCajas({ desde, hasta, onCambio }: { desde: string; 
         </div>
       ) : null}
 
-      <section className="mb-4 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" style={{ breakInside: "avoid" }}>
+      <section className="mb-4 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-sm print:hidden" style={{ breakInside: "avoid" }}>
         <h3 className="mb-2 text-sm font-semibold text-slate-700">Detalle por salón y repartidor</h3>
         <table className="w-full text-sm">
           <thead>
@@ -144,12 +148,14 @@ export default function PanelCajas({ desde, hasta, onCambio }: { desde: string; 
         <p className="mt-1 text-[11px] text-slate-400">Cada fila es independiente; transferencias y cheques no son efectivo del cajón.</p>
       </section>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <Tarjeta titulo="Apertura de caja">
-          <Fila label="Monto inicial" valor={gs(g.apertura.monto)} />
-          <Fila label="Hora de apertura" valor={g.apertura.hora ? horaCorta(g.apertura.hora) : "—"} />
-          <Fila label="Cajas del período" valor={String(g.cajas.length)} />
-        </Tarjeta>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 print:hidden">
+        {esCamion ? null : (
+          <Tarjeta titulo="Apertura de caja">
+            <Fila label="Monto inicial" valor={gs(g.apertura.monto)} />
+            <Fila label="Hora de apertura" valor={g.apertura.hora ? horaCorta(g.apertura.hora) : "—"} />
+            <Fila label="Cajas del período" valor={String(g.cajas.length)} />
+          </Tarjeta>
+        )}
 
         <Tarjeta titulo="Ventas">
           <Fila label="Efectivo" valor={gs(g.ventas.efectivo)} />
@@ -168,12 +174,65 @@ export default function PanelCajas({ desde, hasta, onCambio }: { desde: string; 
           <Fila label="Total cobrado" valor={gs(g.cobranzas.total)} fuerte />
         </Tarjeta>
 
-        <Tarjeta titulo="Facturación del día">
-          <Fila label="Facturas emitidas" valor={String(g.facturacion.cantidad)} />
-          <Fila label="Monto total" valor={gs(g.facturacion.total)} fuerte />
+        <Tarjeta titulo="Cortes (entregas de efectivo)">
+          {cortes.length === 0 ? (
+            <p className="text-sm text-slate-400">Sin cortes en el período.</p>
+          ) : (
+            <>
+              <ul className="space-y-1 text-sm">
+                {cortes.map((m, i) => (
+                  <li key={m.id} className="flex items-center justify-between gap-2 text-slate-600">
+                    <span className="truncate">Corte {i + 1}{m.concepto ? ` · ${m.concepto}` : ""}</span>
+                    <span className="shrink-0 tabular-nums">{gs(m.monto)}</span>
+                  </li>
+                ))}
+              </ul>
+              <Fila label="Total entregado" valor={gs(cortes.reduce((s, m) => s + m.monto, 0))} fuerte />
+            </>
+          )}
         </Tarjeta>
 
-        <Tarjeta titulo="Productos más vendidos">
+        <Tarjeta titulo="Movimientos de egresos (gastos)">
+          {gastosReales.length === 0 ? (
+            <p className="text-sm text-slate-400">Sin gastos en el período.</p>
+          ) : (
+            <>
+              <ul className="space-y-1 text-sm">
+                {gastosReales.map((m) => (
+                  <li key={m.id} className="flex items-center justify-between gap-2 text-slate-600">
+                    <span className="truncate">{m.concepto}</span>
+                    <span className="shrink-0 tabular-nums">{gs(m.monto)}</span>
+                  </li>
+                ))}
+              </ul>
+              <Fila label="Total gastos" valor={gs(gastosReales.reduce((s, m) => s + m.monto, 0))} fuerte />
+            </>
+          )}
+        </Tarjeta>
+
+        <Tarjeta titulo="Facturas a crédito del período">
+          {g.facturas_credito.length === 0 ? (
+            <p className="text-sm text-slate-400">Sin facturas a crédito.</p>
+          ) : (
+            <>
+              <ul className="space-y-1 text-sm">
+                {g.facturas_credito.map((f) => (
+                  <li key={f.id} className="flex items-center justify-between gap-2 text-slate-600">
+                    <span className="truncate">
+                      {f.cliente}
+                      {f.factura ? ` · ${f.factura}` : ""}
+                      {f.saldo > 0 ? " · debe" : " · pagada"}
+                    </span>
+                    <span className="shrink-0 tabular-nums">{gs(f.total)}</span>
+                  </li>
+                ))}
+              </ul>
+              <Fila label="Total a crédito" valor={gs(g.facturas_credito.reduce((s, f) => s + f.total, 0))} fuerte />
+            </>
+          )}
+        </Tarjeta>
+
+        <Tarjeta titulo="Productos vendidos">
           {g.productos.length === 0 ? (
             <p className="text-sm text-slate-400">Sin ventas en el período.</p>
           ) : (
@@ -209,7 +268,7 @@ export default function PanelCajas({ desde, hasta, onCambio }: { desde: string; 
         </Tarjeta>
       </div>
 
-      <h3 className="mb-3 mt-8 text-sm font-semibold text-slate-700">Cierre de caja</h3>
+      <h3 className="mb-3 mt-8 text-sm font-semibold text-slate-700 print:hidden">Cierre de caja</h3>
       {!esUnDia ? (
         <p className="rounded-2xl border border-dashed border-slate-200 py-8 text-center text-sm text-slate-500">
           Elegí un solo día (Desde = Hasta) para ver y firmar la planilla de cierre de cada caja.

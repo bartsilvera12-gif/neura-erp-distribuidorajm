@@ -8,6 +8,7 @@ import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { alcanceVentas } from "@/lib/usuarios/server/alcance-ventas";
 import { cerrarCajasVencidas } from "@/lib/cajas/server/cierre-automatico";
+import { esEntregaEfectivo } from "@/lib/cajas/planilla";
 
 const TZ = "America/Asuncion";
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -278,7 +279,7 @@ export async function GET(request: NextRequest) {
       for (const r of sQ.rows) {
         const g = grupoDeCaja.get(r.caja_id);
         if (!g) continue;
-        const clase: Suelto["clase"] = r.tipo === "ingreso" ? "extra" : r.tipo === "retiro" || r.categoria === "corte" ? "corte" : "gasto";
+        const clase: Suelto["clase"] = r.tipo === "ingreso" ? "extra" : esEntregaEfectivo({ tipo: r.tipo, categoria: r.categoria, nombre: r.concepto }) ? "corte" : "gasto";
         const lista = sueltos.get(g.key) ?? [];
         lista.push({
           id: r.id, clase,
@@ -286,6 +287,34 @@ export async function GET(request: NextRequest) {
           medio: r.medio, monto: n(r.monto), hora: r.hora,
         });
         sueltos.set(g.key, lista);
+      }
+    }
+
+    // Facturas a crédito emitidas en el período, con el cliente que quedó debiendo.
+    const facturasCredito = new Map<string, { id: string; cliente: string; factura: string | null; total: number; saldo: number }[]>();
+    if (ids.length > 0) {
+      const fcQ = await queryWithRetry<{ id: string; caja_id: string; cliente: string; factura: string | null; total: string; saldo: string }>(
+        pool,
+        `SELECT v.id::text AS id, v.caja_id::text AS caja_id,
+                COALESCE(NULLIF(btrim(cl.nombre),''), 'Sin cliente') AS cliente,
+                COALESCE(to_jsonb(f)->>'numero_factura', v.numero_control) AS factura,
+                v.total::text AS total,
+                COALESCE((SELECT sum(cpc.saldo) FROM ${quoteSchemaTable(schema, "cuentas_por_cobrar")} cpc WHERE cpc.venta_id = v.id), 0)::text AS saldo
+           FROM ${tV} v
+           LEFT JOIN ${quoteSchemaTable(schema, "facturas")} f ON f.id = v.factura_id
+           LEFT JOIN ${quoteSchemaTable(schema, "clientes")} cl ON cl.id = v.cliente_id
+          WHERE v.empresa_id = $1::uuid AND v.caja_id = ANY($2::uuid[]) AND v.tipo_venta = 'CREDITO'
+            AND COALESCE(v.estado,'') <> 'anulada'
+            AND (v.fecha AT TIME ZONE $3)::date BETWEEN $4::date AND $5::date
+          ORDER BY v.fecha`,
+        [empresaId, ids, TZ, desde, hasta]
+      );
+      for (const r of fcQ.rows) {
+        const g = grupoDeCaja.get(r.caja_id);
+        if (!g) continue;
+        const lista = facturasCredito.get(g.key) ?? [];
+        lista.push({ id: r.id, cliente: r.cliente, factura: r.factura, total: n(r.total), saldo: n(r.saldo) });
+        facturasCredito.set(g.key, lista);
       }
     }
 
@@ -338,7 +367,8 @@ export async function GET(request: NextRequest) {
         movimientos: sueltos.get(g.key) ?? [],
         cobranzas: a.cobranzas,
         facturacion: a.facturacion,
-        productos: [...a.productos.values()].sort((x, y) => y.monto - x.monto).slice(0, 10),
+        productos: [...a.productos.values()].sort((x, y) => y.monto - x.monto),
+        facturas_credito: facturasCredito.get(g.key) ?? [],
         creditos: {
           total: [...a.creditos.values()].reduce((s, c) => s + c.saldo, 0),
           clientes: [...a.creditos.values()].sort((x, y) => y.saldo - x.saldo).slice(0, 15),

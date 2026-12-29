@@ -15,6 +15,7 @@ import { totalConteo } from "@/lib/cajas/conteo";
 import {
   totalesPlanilla,
   resumenEfectivo,
+  esEntregaEfectivo,
   type DatosPlanilla,
   type PlanillaArqueo as Sistema,
   type PlanillaGuardada,
@@ -168,6 +169,9 @@ function Formulario({
   const porProducto = s.por_producto ?? [];
   const efectivo = totalConteo(d.conteo);
   const t = totalesPlanilla(d, efectivo);
+  // Los cortes (entregas de efectivo) van aparte de los gastos reales.
+  const entregas = d.gastos.filter((r) => esEntregaEfectivo(r));
+  const gastosReales = d.gastos.filter((r) => !esEntregaEfectivo(r));
 
   // Impresión en ticket térmico: se arma el ticket de 80 mm, se mide su alto
   // (así el papel no se parte en páginas) y recién ahí se imprime.
@@ -425,11 +429,14 @@ function Formulario({
         <ListaEditable titulo="Otros ingresos (repartos, etc.)" filas={d.otros_ingresos ?? []} disabled={soloLectura}
           onCambio={(f) => cambiar({ otros_ingresos: f })} placeholder="Concepto" />
         <div className="grid gap-5 lg:grid-cols-2">
-          <ListaEditable titulo="Resumen gastos - vale y otros" filas={d.gastos} disabled={soloLectura}
-            onCambio={(f) => cambiar({ gastos: f })} placeholder="Concepto (salón efectivo, retención, descuento…)" />
+          <ListaEditable titulo="Cortes (entregas de efectivo)" filas={entregas} disabled={soloLectura}
+            rotulo="Corte" nuevo={{ tipo: "retiro" }}
+            onCambio={(f) => cambiar({ gastos: [...f, ...gastosReales] })} placeholder="Concepto (corte, retiro, salón efectivo…)" />
           <ListaEditable titulo="Transferencias" filas={d.transferencias} disabled={soloLectura}
             onCambio={(f) => cambiar({ transferencias: f })} placeholder="Cliente" />
         </div>
+        <ListaEditable titulo="Movimientos de egresos (gastos, vales y otros)" filas={gastosReales} disabled={soloLectura}
+          onCambio={(f) => cambiar({ gastos: [...entregas, ...f] })} placeholder="Concepto (combustible, almuerzo, extra, retención…)" />
 
         <label className="block">
           <span className="mb-1 block text-sm font-semibold text-slate-800">Observaciones</span>
@@ -594,6 +601,8 @@ function ListaEditable({
   conFactura = false,
   disabled,
   placeholder,
+  rotulo,
+  nuevo,
 }: {
   titulo: string;
   filas: RenglonPlanilla[];
@@ -601,6 +610,10 @@ function ListaEditable({
   conFactura?: boolean;
   disabled?: boolean;
   placeholder: string;
+  /** Texto que numera cada renglón (ej. «Corte» → Corte 1, Corte 2…). */
+  rotulo?: string;
+  /** Datos de los renglones nuevos (ej. tipo retiro, para que sean cortes). */
+  nuevo?: Partial<RenglonPlanilla>;
 }) {
   const total = filas.reduce((s, f) => s + (Number(f.monto) || 0), 0);
   const set = (i: number, patch: Partial<RenglonPlanilla>) => onCambio(filas.map((f, j) => (j === i ? { ...f, ...patch } : f)));
@@ -616,10 +629,14 @@ function ListaEditable({
           <div
             key={i}
             className={`grid items-center gap-1.5 px-2 py-1.5 ${
-              conFactura ? "grid-cols-[20px_minmax(0,1fr)_72px_120px_28px]" : "grid-cols-[20px_minmax(0,1fr)_120px_28px]"
+              conFactura
+                ? "grid-cols-[20px_minmax(0,1fr)_72px_120px_28px]"
+                : rotulo
+                  ? "grid-cols-[52px_minmax(0,1fr)_120px_28px]"
+                  : "grid-cols-[20px_minmax(0,1fr)_120px_28px]"
             }`}
           >
-            <span className="text-right text-xs text-slate-400">{i + 1}</span>
+            <span className="text-right text-xs text-slate-400">{rotulo ? `${rotulo} ${i + 1}` : i + 1}</span>
             <input value={f.nombre} onChange={(e) => set(i, { nombre: e.target.value })} disabled={disabled}
               placeholder={placeholder} aria-label={`${titulo}: nombre ${i + 1}`} className={`${INPUT} w-full`} />
             {conFactura ? (
@@ -638,7 +655,7 @@ function ListaEditable({
         ))}
       </div>
       {disabled ? null : (
-        <button type="button" onClick={() => onCambio([...filas, { nombre: "", factura: null, monto: 0 }])}
+        <button type="button" onClick={() => onCambio([...filas, { nombre: "", factura: null, monto: 0, ...nuevo }])}
           className="no-imprimir flex w-full items-center justify-center gap-1 border-t border-slate-100 py-2 text-xs font-semibold text-[#3F8E91] hover:bg-slate-50">
           <Plus className="h-3.5 w-3.5" /> Agregar renglón
         </button>
