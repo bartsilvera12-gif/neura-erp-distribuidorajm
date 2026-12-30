@@ -10,6 +10,7 @@ export type GrupoReporte = {
   ventas: { efectivo: number; transferencia: number; total: number; cheque: number; otros: number; credito: number };
   cobranzas: { efectivo: number; transferencia: number; total: number };
   movimientos: MovSuelto[];
+  detalle_cobranzas?: { id: string; cliente: string; factura: string | null; medio: string; monto: number; hora: string }[];
   facturas_credito?: { id: string; cliente: string; factura: string | null; total: number; saldo: number }[];
 };
 
@@ -78,7 +79,20 @@ function Detalle({ filas, vacio, col }: { filas: MovSuelto[]; vacio: string; col
  * ingresos extraordinarios − gastos y retiros (los cortes no se restan: son lo
  * entregado). Las transferencias son informativas.
  */
-export default function ReporteDiarioSalon({ grupos, desde, hasta }: { grupos: GrupoReporte[]; desde: string; hasta: string }) {
+export default function ReporteDiarioSalon({
+  grupos,
+  desde,
+  hasta,
+  camion,
+  titulo,
+}: {
+  grupos: GrupoReporte[];
+  desde: string;
+  hasta: string;
+  /** Camión: mismo formato que el Salón, sin apertura/sencillo. */
+  camion?: boolean;
+  titulo?: string;
+}) {
   const [imprimiendo, setImprimiendo] = useState(false);
   useEffect(() => {
     if (!imprimiendo) return;
@@ -103,6 +117,8 @@ export default function ReporteDiarioSalon({ grupos, desde, hasta }: { grupos: G
   const extras = efectivo("extra");
   const gastos = efectivo("gasto");
   const creditos = grupos.flatMap((g) => g.facturas_credito ?? []);
+  const detalleCob = grupos.flatMap((g) => g.detalle_cobranzas ?? []).sort((a, b) => a.hora.localeCompare(b.hora));
+  const ventasCredito = grupos.reduce((s, g) => s + g.ventas.credito, 0);
   const totCortes = suma(cortes);
   const totExtras = suma(extras);
   const totGastos = suma(gastos);
@@ -126,14 +142,20 @@ export default function ReporteDiarioSalon({ grupos, desde, hasta }: { grupos: G
         </button>
       </div>
       <div id="reporte-diario-salon" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-lg font-bold text-slate-900">Reporte diario del Salón de Ventas</h2>
-        <p className="mb-4 text-sm text-slate-500">Caja y Administración · {dia}</p>
+        <h2 className="text-lg font-bold text-slate-900">
+          {camion ? `Reporte diario · ${titulo ?? "Camión"}` : "Reporte diario del Salón de Ventas"}
+        </h2>
+        <p className="mb-4 text-sm text-slate-500">{camion ? "Arqueo de caja" : "Caja y Administración"} · {dia}</p>
 
         <Seccion titulo="1. Resumen de caja">
-          <Fila t="Apertura de caja (efectivo al iniciar)" v={apertura} />
+          {camion ? null : <Fila t="Apertura de caja (efectivo al iniciar)" v={apertura} />}
           <Fila t="Ventas en efectivo" v={ventasEf} />
           <Fila t="Ventas por transferencia" v={ventasTr} nota="(informativo)" />
-          <Fila t="Total de ventas" v={ventasTotal} fuerte />
+          {camion ? <Fila t="Venta a crédito" v={ventasCredito} /> : null}
+          {camion ? <Fila t="Cobro por transferencia" v={cobTr} nota="(informativo)" /> : null}
+          {camion ? <Fila t="Cobro por efectivo" v={cobEf} /> : null}
+          {camion ? <Fila t="Total de cobros (transferencia + efectivo)" v={cobEf + cobTr} fuerte /> : null}
+          <Fila t="Total vendido" v={ventasTotal} fuerte />
         </Seccion>
 
         <Seccion titulo="2. Desglose de rendición de cortes">
@@ -142,6 +164,30 @@ export default function ReporteDiarioSalon({ grupos, desde, hasta }: { grupos: G
         </Seccion>
 
         <Seccion titulo="3. Cobranzas">
+          {detalleCob.length === 0 ? (
+            <p className="text-xs text-slate-400">Sin cobranzas en el día.</p>
+          ) : (
+            <table className="mb-1 w-full text-sm">
+              <thead className="text-[11px] uppercase text-slate-500">
+                <tr>
+                  <th className="py-0.5 text-left">Cliente</th>
+                  <th className="py-0.5 text-left">Factura</th>
+                  <th className="py-0.5 text-left">Medio</th>
+                  <th className="py-0.5 text-right">Monto</th>
+                </tr>
+              </thead>
+              <tbody>
+                {detalleCob.map((c) => (
+                  <tr key={c.id} className="border-t border-slate-100 text-slate-600">
+                    <td className="py-0.5">{c.cliente}</td>
+                    <td className="py-0.5">{c.factura ?? "—"}</td>
+                    <td className="py-0.5 capitalize">{c.medio || "—"}</td>
+                    <td className="py-0.5 text-right tabular-nums">{gs(c.monto)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
           <Fila t="Cobranzas en efectivo" v={cobEf} />
           <Fila t="Cobranzas por transferencia" v={cobTr} nota="(informativo)" />
           <Fila t="Total de cobranzas" v={cobEf + cobTr} fuerte />
@@ -204,10 +250,12 @@ export default function ReporteDiarioSalon({ grupos, desde, hasta }: { grupos: G
             <span>Diferencia: {Math.round(dif) === 0 ? "cuadra" : dif < 0 ? "faltante" : "sobrante"}</span>
             <span className="tabular-nums">{gs(Math.abs(dif))}</span>
           </div>
-          <div className="mt-2">
-            <Fila t="Saldo de apertura (por separado)" v={apertura} />
-            <Fila t="Efectivo total disponible (apertura + efectivo a rendir − cortes)" v={apertura + debe - totCortes} fuerte />
-          </div>
+          {camion ? null : (
+            <div className="mt-2">
+              <Fila t="Saldo de apertura (por separado)" v={apertura} />
+              <Fila t="Efectivo total disponible (apertura + efectivo a rendir − cortes)" v={apertura + debe - totCortes} fuerte />
+            </div>
+          )}
         </Seccion>
       </div>
     </div>

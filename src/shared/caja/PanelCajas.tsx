@@ -16,6 +16,7 @@ type Grupo = {
   cajas: { id: string; numero_caja: number; estado: "abierta" | "cerrada"; fecha_apertura: string; fecha_cierre: string | null; monto_apertura: number }[];
   ventas: { cantidad: number; total: number; contado: number; credito: number; efectivo: number; transferencia: number; cheque: number; otros: number };
   cobranzas: { efectivo: number; transferencia: number; cheque: number; otros: number; total: number };
+  detalle_cobranzas: { id: string; cliente: string; factura: string | null; medio: string; monto: number; hora: string }[];
   facturacion: { cantidad: number; total: number };
   movimientos: MovSuelto[];
   productos: { nombre: string; cantidad: number; monto: number }[];
@@ -116,6 +117,11 @@ export default function PanelCajas({ desde, hasta, onCambio }: { desde: string; 
             desde={data.desde}
             hasta={data.hasta}
           />
+        </div>
+      ) : null}
+      {esCamion ? (
+        <div className="mb-6">
+          <ReporteDiarioSalon grupos={[g]} desde={data.desde} hasta={data.hasta} camion titulo={g.titulo} />
         </div>
       ) : null}
 

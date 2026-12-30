@@ -235,24 +235,35 @@ export async function GET(request: NextRequest) {
     // Salen de caja_movimientos (ingresos de ventas a crédito, por el día en que
     // se cobraron) y van a la caja donde se registró el cobro. Es lo mismo que
     // muestra la planilla de cada caja.
-    const cobQ = await queryWithRetry<{ caja_id: string | null; medio: string; total: string }>(
+    const cobQ = await queryWithRetry<{
+      id: string; caja_id: string | null; medio: string; total: string; cliente: string; factura: string | null; hora: string;
+    }>(
       pool,
-      `SELECT m.caja_id::text AS caja_id,
-              lower(btrim(COALESCE(m.medio_pago,''))) AS medio, COALESCE(sum(m.monto),0)::text AS total
+      `SELECT m.id::text AS id, m.caja_id::text AS caja_id,
+              lower(btrim(COALESCE(m.medio_pago,''))) AS medio, COALESCE(m.monto,0)::text AS total,
+              COALESCE(NULLIF(btrim(cl.nombre),''), 'Sin cliente') AS cliente,
+              COALESCE(to_jsonb(f)->>'numero_factura', v.numero_control) AS factura,
+              to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS hora
          FROM ${tM} m
          JOIN ${tV} v ON v.id = m.venta_id
+         LEFT JOIN ${quoteSchemaTable(schema, "facturas")} f ON f.id = v.factura_id
+         LEFT JOIN ${quoteSchemaTable(schema, "clientes")} cl ON cl.id = v.cliente_id
         WHERE m.empresa_id = $1::uuid AND m.tipo = 'ingreso' AND m.anulado_at IS NULL
           AND v.tipo_venta = 'CREDITO' AND COALESCE(v.estado,'') <> 'anulada'
           AND (m.created_at AT TIME ZONE $2)::date BETWEEN $3::date AND $4::date
-        GROUP BY 1, 2`,
+        ORDER BY m.created_at`,
       [empresaId, TZ, desde, hasta]
     );
+    const detalleCobranzas = new Map<string, { id: string; cliente: string; factura: string | null; medio: string; monto: number; hora: string }[]>();
     for (const r of cobQ.rows) {
       const g = r.caja_id ? grupoDeCaja.get(r.caja_id) : undefined;
       if (!g) continue;
       const a = acum.get(g.key)!;
       a.cobranzas[medioKey(r.medio)] += n(r.total);
       a.cobranzas.total += n(r.total);
+      const lista = detalleCobranzas.get(g.key) ?? [];
+      lista.push({ id: r.id, cliente: r.cliente, factura: r.factura, medio: r.medio, monto: n(r.total), hora: r.hora });
+      detalleCobranzas.set(g.key, lista);
     }
 
     // Movimientos sueltos de caja (no son cobros de ventas): cortes, ingresos
@@ -366,6 +377,7 @@ export async function GET(request: NextRequest) {
         ventas: a.ventas,
         movimientos: sueltos.get(g.key) ?? [],
         cobranzas: a.cobranzas,
+        detalle_cobranzas: detalleCobranzas.get(g.key) ?? [],
         facturacion: a.facturacion,
         productos: [...a.productos.values()].sort((x, y) => y.monto - x.monto),
         facturas_credito: facturasCredito.get(g.key) ?? [],
