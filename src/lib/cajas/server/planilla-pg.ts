@@ -60,8 +60,9 @@ export async function planillaArqueo(
     sencillo: string;
     conteo: ConteoEfectivo | null;
     dueno: string | null;
+    monto_esperado: string | null;
   }>(
-    `SELECT id, numero_caja, estado, fecha_apertura::text AS fecha_apertura, fecha_cierre::text AS fecha_cierre,
+    `SELECT id, numero_caja, monto_esperado_efectivo::text AS monto_esperado, estado, fecha_apertura::text AS fecha_apertura, fecha_cierre::text AS fecha_cierre,
             monto_apertura::text AS monto_apertura,
             ${colsC.has("sencillo") ? "COALESCE(sencillo, 0)::text" : "'0'"} AS sencillo,
             ${colsC.has("conteo_efectivo") ? "conteo_efectivo" : "NULL::jsonb"} AS conteo,
@@ -108,7 +109,7 @@ export async function planillaArqueo(
   let cobroEfectivo = 0;
   let cobroTransferencia = 0;
   let cobroOtros = 0;
-  let efectivoEsperado = Number(c.monto_apertura) + Number(c.sencillo);
+  let efectivoEsperado = Number(c.monto_apertura);
   const cobranzas: RenglonPlanilla[] = [];
   const otros: RenglonPlanilla[] = [];
   const gastos: RenglonPlanilla[] = [];
@@ -143,6 +144,15 @@ export async function planillaArqueo(
       gastos.push({ nombre: `Ajuste: ${m.concepto ?? ""}`.trim(), factura: null, monto: -monto, medio: m.medio, tipo: "ajuste" });
     }
   }
+
+  // Sencillo que de verdad se suma al esperado. En una caja cerrada, el sencillo
+  // escrito al contar ya está dentro del efectivo contado (y de la apertura):
+  // sumarlo de nuevo fabrica un faltante. Se toma el esperado guardado al cerrar.
+  let sencilloEsperado = Number(c.sencillo);
+  if (c.estado === "cerrada" && c.monto_esperado !== null) {
+    sencilloEsperado = Math.max(0, Number(c.monto_esperado) - efectivoEsperado);
+  }
+  efectivoEsperado += sencilloEsperado;
 
   // Lo que se fió desde esta caja.
   let credito: RenglonPlanilla[] = [];
@@ -280,7 +290,7 @@ export async function planillaArqueo(
       fecha_apertura: c.fecha_apertura,
       fecha_cierre: c.fecha_cierre,
       monto_apertura: Number(c.monto_apertura),
-      sencillo: Number(c.sencillo),
+      sencillo: sencilloEsperado,
     },
     responsable,
     camion,
