@@ -63,6 +63,10 @@ export interface CreateVentaPgParams {
   descuentoUsuario?: string | null;
   /** Descuento que NO se muestra en el papel (viene del descuento fijo del cliente). */
   descuentoOculto?: boolean;
+  /** Usuario que factura (queda en created_by y vendedor_usuario_id). */
+  usuarioId?: string | null;
+  /** Nombre del usuario que factura (usuario_nombre y vendedor_nombre). */
+  usuarioNombre?: string | null;
 }
 
 function qTable(schema: string, table: string): string {
@@ -293,7 +297,7 @@ export async function createVentaTransaccionalPg(
       SELECT column_name AS columna
         FROM information_schema.columns
        WHERE table_schema = $1 AND table_name = 'ventas'
-         AND column_name IN ('metodo_pago', 'caja_id', 'reparto_id', 'lista_precio', 'descuento_monto', 'descuento_porcentaje', 'descuento_usuario', 'descuento_oculto')
+         AND column_name IN ('metodo_pago', 'caja_id', 'reparto_id', 'lista_precio', 'descuento_monto', 'descuento_porcentaje', 'descuento_usuario', 'descuento_oculto', 'created_by', 'usuario_nombre', 'vendedor_usuario_id', 'vendedor_nombre')
       `,
       [params.schema]
     );
@@ -338,6 +342,27 @@ export async function createVentaTransaccionalPg(
     if (columnas.has("descuento_oculto") && descuento > 0) {
       extraCols.push("descuento_oculto");
       extraVals.push(params.descuentoOculto === true);
+    }
+    // Quién factura la venta.
+    if (params.usuarioId) {
+      if (columnas.has("created_by")) {
+        extraCols.push("created_by");
+        extraVals.push(params.usuarioId);
+      }
+      if (columnas.has("vendedor_usuario_id")) {
+        extraCols.push("vendedor_usuario_id");
+        extraVals.push(params.usuarioId);
+      }
+    }
+    if (params.usuarioNombre) {
+      if (columnas.has("usuario_nombre")) {
+        extraCols.push("usuario_nombre");
+        extraVals.push(params.usuarioNombre);
+      }
+      if (columnas.has("vendedor_nombre")) {
+        extraCols.push("vendedor_nombre");
+        extraVals.push(params.usuarioNombre);
+      }
     }
     // Los placeholders siguen después de los 12 fijos del INSERT.
     const extraPlaceholders = extraCols.map((_, i) => `$${13 + i}`);

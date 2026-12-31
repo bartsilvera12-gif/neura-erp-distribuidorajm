@@ -269,13 +269,29 @@ export async function POST(request: NextRequest) {
     // sin repartos que abrir ni cerrar. Una venta que todavía llega con
     // `reparto_id` (pantallas viejas) sigue saliendo de ese camión.
     let ubicacionCamion: string | null = null;
+    const yo = await usuarioDelSchema({
+      schema,
+      empresaId: auth.empresa_id,
+      email: auth.user.email,
+      catalogId: auth.usuarioCatalogId ?? null,
+    });
+    // Quién factura: queda guardado en la venta (created_by, vendedor, nombre).
+    const ventaUsuarioId = yo?.id ?? auth.usuarioCatalogId ?? null;
+    let ventaUsuarioNombre: string | null = auth.user.email ?? null;
+    if (auth.usuarioCatalogId) {
+      try {
+        const { data } = await createServiceRoleClient()
+          .from("usuarios")
+          .select("nombre, email")
+          .eq("id", auth.usuarioCatalogId)
+          .maybeSingle();
+        const u = (data ?? {}) as { nombre?: string | null; email?: string | null };
+        ventaUsuarioNombre = u.nombre?.trim() || u.email || ventaUsuarioNombre;
+      } catch {
+        /* queda el correo */
+      }
+    }
     if (repartoId === null) {
-      const yo = await usuarioDelSchema({
-        schema,
-        empresaId: auth.empresa_id,
-        email: auth.user.email,
-        catalogId: auth.usuarioCatalogId ?? null,
-      });
       ubicacionCamion = await ubicacionDelCamionDe({ schema, empresaId: auth.empresa_id, usuario: yo });
     }
     // El camión vende con su lista (se elige en la compra), no con la que
@@ -336,6 +352,8 @@ export async function POST(request: NextRequest) {
       descuento,
       descuentoUsuario,
       descuentoOculto,
+      usuarioId: ventaUsuarioId,
+      usuarioNombre: ventaUsuarioNombre,
     });
     const { ventaId, numeroControl, fechaIso, depositoAplicado } = creada;
 
