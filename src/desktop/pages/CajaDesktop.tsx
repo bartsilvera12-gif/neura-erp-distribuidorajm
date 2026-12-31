@@ -528,9 +528,16 @@ function TicketActual({ caja }: { caja: CajaVenta }) {
   }, [caja.carrito.length]);
 
   return (
-    <section className="flex min-h-[260px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <div className="grid grid-cols-[44px_minmax(0,1fr)_108px_80px_52px_92px_24px] 2xl:grid-cols-[64px_minmax(0,1fr)_130px_100px_64px_112px_32px] items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-        <span>Código</span>
+    // Las columnas se acomodan al ancho real de la tabla (no al de la pantalla):
+    // con la barra lateral abierta o en una notebook, siete columnas fijas no
+    // entraban y los títulos se pisaban. Angosta, cada renglón va en dos líneas.
+    <section className="@container flex min-h-[260px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <div className="hidden @min-[600px]:grid @min-[600px]:grid-cols-[44px_minmax(0,1fr)_108px_80px_52px_92px_24px] @min-[780px]:grid-cols-[64px_minmax(0,1fr)_130px_100px_64px_112px_32px] items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+        {/* La columna del código es angosta hasta que hay lugar: abreviado. */}
+        <span className="truncate" title="Código">
+          <span className="@min-[780px]:hidden">Cód.</span>
+          <span className="hidden @min-[780px]:inline">Código</span>
+        </span>
         <span>Producto</span>
         <span className="text-center">Cantidad</span>
         <span className="text-right">Precio</span>
@@ -552,12 +559,12 @@ function TicketActual({ caja }: { caja: CajaVenta }) {
               return (
                 <li
                   key={item.producto.id}
-                  className={`grid grid-cols-[44px_minmax(0,1fr)_108px_80px_52px_92px_24px] 2xl:grid-cols-[64px_minmax(0,1fr)_130px_100px_64px_112px_32px] items-center gap-2 px-4 py-2 ${
+                  className={`grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-1.5 @min-[600px]:gap-y-0 @min-[600px]:grid-cols-[44px_minmax(0,1fr)_108px_80px_52px_92px_24px] @min-[780px]:grid-cols-[64px_minmax(0,1fr)_130px_100px_64px_112px_32px] px-4 py-2 ${
                     esUltimo ? "bg-[#4FAEB2]/10" : ""
                   }`}
                 >
                   <span className="truncate font-mono text-xs text-slate-400">{item.producto.sku}</span>
-                  <span className="line-clamp-2 text-sm font-medium leading-tight text-slate-900" title={item.producto.nombre}>
+                  <span className="col-span-2 line-clamp-2 text-sm font-medium leading-tight text-slate-900 @min-[600px]:col-span-1" title={item.producto.nombre}>
                     {item.producto.nombre}
                   </span>
                   <span className="flex justify-center">
@@ -569,7 +576,7 @@ function TicketActual({ caja }: { caja: CajaVenta }) {
                       size="sm"
                     />
                   </span>
-                  <span className="text-right text-sm tabular-nums text-slate-600">
+                  <span className="whitespace-nowrap text-right text-sm tabular-nums text-slate-600">
                     {formatGs(precioSegunLista(item.producto.precio_venta, caja.lista))}
                   </span>
                   <span className="flex justify-center">
@@ -586,7 +593,7 @@ function TicketActual({ caja }: { caja: CajaVenta }) {
                       ))}
                     </select>
                   </span>
-                  <span className="text-right text-sm font-semibold tabular-nums text-slate-900">
+                  <span className="whitespace-nowrap text-right text-sm font-semibold tabular-nums text-slate-900">
                     {formatGs(linea?.total_linea ?? 0)}
                   </span>
                   <button
@@ -597,7 +604,7 @@ function TicketActual({ caja }: { caja: CajaVenta }) {
                       enfocarBuscador();
                     }}
                     aria-label={`Quitar ${item.producto.nombre} de la venta`}
-                    className="flex justify-center rounded p-1 text-slate-300 hover:bg-red-50 hover:text-red-500"
+                    className="col-start-4 row-start-1 flex justify-center rounded p-1 @min-[600px]:col-start-auto @min-[600px]:row-start-auto text-slate-300 hover:bg-red-50 hover:text-red-500"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
