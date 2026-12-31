@@ -150,12 +150,13 @@ export async function getConciliacionCaja(schemaRaw: string, empresaId: string, 
 
   const cajasQ = await queryWithRetry<{
     id: string; numero_caja: number; estado: string; monto_apertura: string; sencillo: string;
-    contado: string | null; diferencia: string | null;
+    contado: string | null; diferencia: string | null; esperado_guardado: string | null;
   }>(
     pool,
     `SELECT id, numero_caja, estado, monto_apertura::text AS monto_apertura,
             ${cols.has("sencillo") ? "sencillo::text" : "'0'"} AS sencillo,
-            monto_cierre_contado::text AS contado, diferencia::text AS diferencia
+            monto_cierre_contado::text AS contado, diferencia::text AS diferencia,
+            ${cols.has("monto_esperado_efectivo") ? "monto_esperado_efectivo::text" : "NULL::text"} AS esperado_guardado
        FROM ${tC}
       WHERE empresa_id = $1::uuid
         AND ( (fecha_apertura AT TIME ZONE $2)::date = $3::date
@@ -292,7 +293,11 @@ export async function getConciliacionCaja(schemaRaw: string, empresaId: string, 
     const otrosManuales = resumenRend(externos.filter((x) => !x.repartidor));
     const efectivoIngresado = ventasEf + extEf;
     // Misma cuenta que el arqueo: egresos y cortes salen del efectivo una sola vez.
-    const esperado = apertura + sencillo + efectivoIngresado - ef(egresos) - ef(cortes) + ef(ajustes);
+    const esperadoVivo = apertura + sencillo + efectivoIngresado - ef(egresos) - ef(cortes) + ef(ajustes);
+    // Caja cerrada: se usa el esperado guardado al cerrar (igual que el arqueo);
+    // recalculando, el sencillo cargado al contar se sumaría dos veces.
+    const esperado =
+      c.estado === "cerrada" && c.esperado_guardado !== null ? num(c.esperado_guardado) : esperadoVivo;
     const contado = c.contado === null ? null : num(c.contado);
     return {
       id: c.id,
