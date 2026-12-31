@@ -352,6 +352,7 @@ export default function VentasPage() {
                 <th className="py-3 pr-4 font-medium">Condición</th>
                 <th className="py-3 pr-4 font-medium">Método de pago</th>
                 <th className="py-3 pr-4 font-medium">Comprobante</th>
+                <th className="py-3 pr-4 font-medium">Facturó</th>
                 <th className="py-3 pr-4 font-medium">Fecha</th>
                 <th className="py-3 pr-3 font-medium text-right">Acciones</th>
               </tr>
@@ -359,7 +360,7 @@ export default function VentasPage() {
             <tbody>
               {filtradas.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-gray-400">
+                  <td colSpan={10} className="py-12 text-center text-gray-400">
                     {cargando
                       ? "Cargando ventas…"
                       : todas.length === 0
@@ -432,6 +433,13 @@ export default function VentasPage() {
                       </td>
                       <td className="py-4 pr-4 align-middle">
                         <ComprobanteVenta venta={v} />
+                      </td>
+                      <td className="max-w-[160px] py-4 pr-4 align-middle">
+                        {v.usuario_nombre ? (
+                          <span className="block truncate text-xs text-gray-700" title={v.usuario_nombre}>{v.usuario_nombre}</span>
+                        ) : (
+                          <span className="text-xs text-slate-400" title="Venta anterior al registro del usuario">—</span>
+                        )}
                       </td>
                       <td className="py-4 pr-4 text-gray-500 text-xs tabular-nums align-middle">
                         {formatFecha(v.fecha)}

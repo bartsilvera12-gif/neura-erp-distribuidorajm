@@ -126,6 +126,8 @@ export interface Venta {
   factura_estado_sifen?: string | null;
   /** "Camion 1 · CAMION PRUEBA" si salió de un reparto. */
   reparto_etiqueta?: string | null;
+  /** Usuario que facturó la venta (#1394); null en las ventas anteriores al 31/12/2026. */
+  usuario_nombre?: string | null;
 
   fecha: string;             // ISO string, generado automáticamente
 }

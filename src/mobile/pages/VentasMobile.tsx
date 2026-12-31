@@ -288,7 +288,10 @@ function VentaCard({
                 <span className="ml-1 text-slate-500">+{itemsExtra} más</span>
               ) : null}
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">{formatFecha(venta.fecha)}</p>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              {formatFecha(venta.fecha)}
+              {venta.usuario_nombre ? <span> · Facturó {venta.usuario_nombre}</span> : null}
+            </p>
             {factura ? (
               <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600">
                 <span className="font-mono">Factura {venta.factura_numero ?? ""}</span>

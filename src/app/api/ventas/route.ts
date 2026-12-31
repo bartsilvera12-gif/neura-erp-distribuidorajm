@@ -31,6 +31,8 @@ interface VentaRow {
   descuento_porcentaje: string | number | null;
   descuento_oculto: boolean | string | null;
   observaciones: string | null;
+  usuario_nombre: string | null;
+  vendedor_nombre: string | null;
 }
 
 interface VentaItemRow {
@@ -90,7 +92,8 @@ export async function GET(request: NextRequest) {
       `SELECT column_name AS c FROM information_schema.columns
         WHERE table_schema = $1 AND table_name = 'ventas'
           AND column_name IN ('metodo_pago', 'cliente_id', 'reparto_id', 'lista_precio', 'factura_id',
-                              'descuento_monto', 'descuento_porcentaje', 'descuento_oculto', 'observaciones')`,
+                              'descuento_monto', 'descuento_porcentaje', 'descuento_oculto', 'observaciones',
+                              'usuario_nombre', 'vendedor_nombre')`,
       [schema]
     );
     const opc = new Set(colsQ.rows.map((r) => r.c));
@@ -104,6 +107,8 @@ export async function GET(request: NextRequest) {
       "descuento_porcentaje",
       "descuento_oculto",
       "observaciones",
+      "usuario_nombre",
+      "vendedor_nombre",
     ]
       .map((c) => (opc.has(c) ? c : `NULL::text AS ${c}`))
       .join(", ");
@@ -347,6 +352,8 @@ export async function GET(request: NextRequest) {
         cliente_direccion: r.cliente_id ? datosCliente.get(r.cliente_id)?.direccion ?? null : null,
         reparto_id: r.reparto_id ?? null,
         reparto_etiqueta: r.reparto_id ? etiquetaReparto.get(r.reparto_id) ?? null : null,
+        // Quién facturó (#1394): se guarda desde el 31/12/2026; las ventas anteriores quedan sin dato.
+        usuario_nombre: r.vendedor_nombre?.trim() || r.usuario_nombre?.trim() || null,
         lista_precio: r.lista_precio === "mayorista" ? "mayorista" : "minorista",
         factura_id: r.factura_id ?? null,
         factura_numero: r.factura_id ? facturaDe.get(r.factura_id)?.numero ?? null : null,
